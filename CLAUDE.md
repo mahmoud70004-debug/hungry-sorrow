@@ -10,7 +10,10 @@ Godot 4.7.2 horror survival game for phones. The user writes in Arabic and works
 ## Godot
 - The `godot` MCP server comes from `.mcp.json`. Shell equivalent: `tools/godot.sh --path .`.
 - Cloud sessions have no display, so Godot runs headless and `launch_editor` is not useful there.
-- Before each commit: `tools/godot.sh --path . --import` then `tools/godot.sh --path . --quit-after 5`, with no errors.
+- Before each commit: `tools/godot.sh --path . --import`, then `tools/godot.sh --path . --fixed-fps 60 --script res://tests/playthrough.gd` must print PASS.
+- To see the game: `xvfb-run -a tools/godot.sh --path . --rendering-driver opengl3 --audio-driver Dummy --fixed-fps 60 --script res://tests/playthrough.gd -- --shots=DIR`. Look at the pictures: passing tests do not prove it looks right.
+- All level positions are in `scripts/world/layout.gd`. After changing it or `surface_nets.gd`, run `tools/godot.sh --path . --script res://scripts/bake/bake_world.gd`.
+- Sounds and the soil texture come from `tools/make_assets.py`. The creature's lines are in `data/monologue.json`.
 - Compatibility renderer only. Keep to phone budgets: few dynamic lights, few materials, low-poly meshes.
 
 ## Web build

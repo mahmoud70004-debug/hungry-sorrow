@@ -2,7 +2,7 @@
 
 First-person psychological horror survival, low poly, for phones. You are the thing under the cemetery.
 
-**Status:** project skeleton and design only. No gameplay yet.
+**Status:** Phase 1 playable: wake, dig through a wall, dig up into one grave, feed.
 
 - Engine: Godot 4.7.2, Compatibility renderer
 - Design: [`docs/design/`](docs/design/) (Arabic). All in-game text is English.
