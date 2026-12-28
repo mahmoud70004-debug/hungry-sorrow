@@ -1,26 +1,26 @@
 {
   "STORY.md": {
-    "mtime": 1798488617.8061283,
-    "seen": 1798488640.2724516,
-    "ast_hash": "c9f8105ace8bce42073e34191a02554f",
-    "semantic_hash": "c9f8105ace8bce42073e34191a02554f"
+    "mtime": 1798489159.3151984,
+    "seen": 1798489169.098006,
+    "ast_hash": "5875e471714357374a4752a530f03d20",
+    "semantic_hash": "5875e471714357374a4752a530f03d20"
   },
   "TECH.md": {
-    "mtime": 1798488617.8544962,
-    "seen": 1798488640.2724597,
-    "ast_hash": "1c0242a5676ca49446ac770648d5421c",
-    "semantic_hash": "1c0242a5676ca49446ac770648d5421c"
+    "mtime": 1798489159.3160818,
+    "seen": 1798489169.0980124,
+    "ast_hash": "120514c97326294d3ceb8b5a060e138f",
+    "semantic_hash": "120514c97326294d3ceb8b5a060e138f"
   },
   "VISION.md": {
-    "mtime": 1798488617.804069,
-    "seen": 1798488640.272463,
-    "ast_hash": "ff31a8e5d98eb96b6bea7fc23b2d23c8",
-    "semantic_hash": "ff31a8e5d98eb96b6bea7fc23b2d23c8"
+    "mtime": 1798489159.3170004,
+    "seen": 1798489169.0980153,
+    "ast_hash": "58dd8add5679f2a9f0ca8e4d93891adb",
+    "semantic_hash": "58dd8add5679f2a9f0ca8e4d93891adb"
   },
   "VISUALS.md": {
-    "mtime": 1798488617.8492174,
-    "seen": 1798488640.2724652,
-    "ast_hash": "895942836b42f2459fe698cd394aa945",
-    "semantic_hash": "895942836b42f2459fe698cd394aa945"
+    "mtime": 1798489159.3156276,
+    "seen": 1798489169.0980172,
+    "ast_hash": "8eb54f4635175ffa480bce6880966456",
+    "semantic_hash": "8eb54f4635175ffa480bce6880966456"
   }
 }

@@ -12,3 +12,9 @@ First-person psychological horror survival, low poly, for phones. You are the th
 tools/godot-mcp.sh --setup      # install only
 tools/godot.sh --path . --quit  # boot check
 ```
+
+## Play in the browser
+
+Every push to `main` is published by `.github/workflows/pages.yml` to
+https://mahmoud70004-debug.github.io/hungry-sorrow/. The corner shows the build number.
+Repository setting needed once: Settings → Pages → Source → GitHub Actions.

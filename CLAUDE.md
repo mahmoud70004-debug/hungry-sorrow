@@ -12,3 +12,8 @@ Godot 4.7.2 horror survival game for phones. The user writes in Arabic and works
 - Cloud sessions have no display, so Godot runs headless and `launch_editor` is not useful there.
 - Before each commit: `tools/godot.sh --path . --import` then `tools/godot.sh --path . --quit-after 5`, with no errors.
 - Compatibility renderer only. Keep to phone budgets: few dynamic lights, few materials, low-poly meshes.
+
+## Web build
+- The user tests every change at https://mahmoud70004-debug.github.io/hungry-sorrow/. A push to `main` publishes it.
+- Before pushing gameplay or visual changes: run `tools/export-web.sh` and open the result in Chromium at phone size, checking for console errors. The browser build must stay single-threaded.
+- This repository is public. Never commit secrets.

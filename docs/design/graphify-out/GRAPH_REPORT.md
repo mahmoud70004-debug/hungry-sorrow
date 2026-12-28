@@ -1,7 +1,7 @@
 # Graph Report - design  (2026-12-28)
 
 ## Corpus Check
-- Corpus is ~1,233 words - fits in a single context window. You may not need a graph.
+- Corpus is ~1,245 words - fits in a single context window. You may not need a graph.
 
 ## Summary
 - 66 nodes · 123 edges · 6 communities
