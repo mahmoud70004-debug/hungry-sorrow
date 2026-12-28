@@ -1,0 +1,7 @@
+.godot/
+export/
+*.tmp
+.DS_Store
+docs/design/graphify-out/cache/
+docs/design/graphify-out/.graphify_python
+docs/design/graphify-out/.graphify_root

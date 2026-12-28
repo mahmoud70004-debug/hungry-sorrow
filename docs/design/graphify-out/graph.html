@@ -1,0 +1,620 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>graphify - graphify-out/graph.html</title>
+<script src="https://unpkg.com/vis-network@9.1.6/standalone/umd/vis-network.min.js"
+        integrity="sha384-Ux6phic9PEHJ38YtrijhkzyJ8yQlH8i/+buBR8s3mAZOJrP1gwyvAcIYl3GWtpX1"
+        crossorigin="anonymous"></script>
+<style>
+  :root {
+    --bg: #0f0f1a; --panel: #1a1a2e; --border: #2a2a4e; --input-border: #3a3a5e;
+    --text: #e0e0e0; --text-2: #aaa; --text-3: #ccc; --muted: #555; --count: #666;
+    --neighbor-border: #333; --node-label: #ffffff;
+  }
+  [data-theme="light"] {
+    --bg: #ffffff; --panel: #f8f9fa; --border: #d9dee5; --input-border: #c3cad4;
+    --text: #222222; --text-2: #666666; --text-3: #333333; --muted: #888888; --count: #777777;
+    --neighbor-border: #ccc; --node-label: #222222;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { background: var(--bg); color: var(--text); font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; display: flex; height: 100vh; overflow: hidden; }
+  #graph { flex: 1; }
+  #sidebar { width: 280px; background: var(--panel); border-left: 1px solid var(--border); display: flex; flex-direction: column; overflow: hidden; }
+  #search-wrap { padding: 12px; border-bottom: 1px solid var(--border); }
+  #search { width: 100%; background: var(--bg); border: 1px solid var(--input-border); color: var(--text); padding: 7px 10px; border-radius: 6px; font-size: 13px; outline: none; }
+  #search:focus { border-color: #4E79A7; }
+  #search-results { max-height: 140px; overflow-y: auto; padding: 4px 12px; border-bottom: 1px solid var(--border); display: none; }
+  .search-item { padding: 4px 6px; cursor: pointer; border-radius: 4px; font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .search-item:hover { background: var(--border); }
+  #info-panel { padding: 14px; border-bottom: 1px solid var(--border); min-height: 140px; }
+  #info-panel h3 { font-size: 13px; color: var(--text-2); margin-bottom: 8px; text-transform: uppercase; letter-spacing: 0.05em; }
+  #info-content { font-size: 13px; color: var(--text-3); line-height: 1.6; }
+  #info-content .field { margin-bottom: 5px; }
+  #info-content .field b { color: var(--text); }
+  #info-content .empty { color: var(--muted); font-style: italic; }
+  .neighbor-link { display: block; padding: 2px 6px; margin: 2px 0; border-radius: 3px; cursor: pointer; font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; border-left: 3px solid var(--neighbor-border); }
+  .neighbor-link:hover { background: var(--border); }
+  #neighbors-list { max-height: 160px; overflow-y: auto; margin-top: 4px; }
+  #legend-wrap { flex: 1; overflow-y: auto; padding: 12px; }
+  #legend-wrap h3 { font-size: 13px; color: var(--text-2); margin-bottom: 10px; text-transform: uppercase; letter-spacing: 0.05em; }
+  .legend-item { display: flex; align-items: center; gap: 8px; padding: 4px 0; cursor: pointer; border-radius: 4px; font-size: 12px; }
+  .legend-item:hover { background: var(--border); padding-left: 4px; }
+  .legend-item.dimmed { opacity: 0.35; }
+  #legend.grouped .legend-grip { display: none; }
+  #legend summary { cursor: pointer; padding: 5px 0; font-size: 12px; overflow-wrap: anywhere; }
+  #legend summary input { vertical-align: middle; margin-right: 6px; }
+  #legend details .legend-item { margin-left: 12px; }
+  .legend-grouping { display: block; font-size: 12px; cursor: pointer; margin-bottom: 8px; }
+  .legend-grip { cursor: grab; color: inherit; background: transparent; border: 0; }
+  .legend-dot { width: 12px; height: 12px; border-radius: 50%; flex-shrink: 0; }
+  .legend-label { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .legend-count { color: var(--count); font-size: 11px; }
+  #stats { padding: 10px 14px; border-top: 1px solid var(--border); font-size: 11px; color: var(--muted); }
+  #legend-controls { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; padding: 4px 0; }
+  #legend-controls label { display: flex; align-items: center; gap: 6px; cursor: pointer; font-size: 12px; color: var(--text-2); user-select: none; }
+  #legend-controls label:hover { color: var(--text); }
+  .legend-cb, #select-all-cb, #hulls-cb { appearance: none; -webkit-appearance: none; width: 14px; height: 14px; border: 1.5px solid var(--input-border); border-radius: 3px; background: var(--bg); cursor: pointer; position: relative; flex-shrink: 0; }
+  .legend-cb:checked, #select-all-cb:checked, #hulls-cb:checked { background: #4E79A7; border-color: #4E79A7; }
+  .legend-cb:checked::after, #select-all-cb:checked::after, #hulls-cb:checked::after { content: ''; position: absolute; left: 3.5px; top: 1px; width: 4px; height: 7px; border: solid #fff; border-width: 0 2px 2px 0; transform: rotate(45deg); }
+  #select-all-cb:indeterminate { background: #4E79A7; border-color: #4E79A7; }
+  #select-all-cb:indeterminate::after { content: ''; position: absolute; left: 2px; top: 5px; width: 8px; height: 2px; background: #fff; border: none; transform: none; }
+  #theme-wrap { display: flex; gap: 4px; padding: 8px 12px; border-bottom: 1px solid var(--border); }
+  #theme-wrap button { flex: 1; background: var(--bg); color: var(--text-2); border: 1px solid var(--input-border); border-radius: 4px; padding: 3px 0; font-size: 11px; cursor: pointer; }
+  #theme-wrap button:hover { color: var(--text); }
+  #theme-wrap button[aria-pressed="true"] { background: #4E79A7; border-color: #4E79A7; color: #fff; }
+</style>
+<script id="graphify-theme-init">
+// Apply the saved theme before first paint (#3894). No saved choice keeps the
+// historical dark look; "system" follows prefers-color-scheme.
+(function () {
+  var pref = null;
+  try { pref = localStorage.getItem('graphify-theme'); } catch (e) {}
+  var t = pref === 'light' ? 'light'
+    : pref === 'system' && window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches ? 'light'
+    : 'dark';
+  document.documentElement.setAttribute('data-theme', t);
+})();
+</script>
+</head>
+<body>
+<div id="graph"></div>
+<div id="sidebar">
+  <div id="theme-wrap" role="group" aria-label="Theme">
+    <button type="button" data-theme-choice="light">Light</button>
+    <button type="button" data-theme-choice="dark">Dark</button>
+    <button type="button" data-theme-choice="system">System</button>
+  </div>
+  <div id="search-wrap">
+    <input id="search" type="text" placeholder="Search nodes..." autocomplete="off">
+    <div id="search-results"></div>
+  </div>
+  <div id="info-panel">
+    <h3>Node Info</h3>
+    <div id="info-content"><span class="empty">Click a node to inspect it</span></div>
+  </div>
+  <div id="legend-wrap">
+    <h3>Communities</h3>
+    <div id="legend-controls">
+      <label><input type="checkbox" id="select-all-cb" checked onchange="toggleAllCommunities(!this.checked)">Select All</label>
+      <label><input type="checkbox" id="hulls-cb" checked onchange="toggleHulls(this.checked)">Hulls</label>
+    </div>
+    <div id="legend"></div>
+  </div>
+  <div id="stats">66 nodes &middot; 123 edges &middot; 6 communities</div>
+</div>
+<script>
+
+function enableLegendGrouping(legend, setVisibility) {
+  function prefix(row) {
+    const label = row.querySelector('.legend-label').textContent.trim();
+    const words = label.split(/\s+/, 2);
+    return words.length < 2 || /^Community \d+$/.test(label) ? '' : words[0];
+  }
+  const counts = new Map();
+  for (const row of legend.children) {
+    const key = prefix(row);
+    if (key) counts.set(key, (counts.get(key) || 0) + 1);
+  }
+  if (![...counts.values()].some(count => count > 1)) return;
+
+  const label = document.createElement('label');
+  label.className = 'legend-grouping';
+  const toggle = document.createElement('input');
+  toggle.type = 'checkbox';
+  label.append(toggle, ' Group by first word');
+  legend.before(label);
+  let flatOrder;
+  toggle.addEventListener('change', () => {
+    legend.classList.toggle('grouped', toggle.checked);
+    if (!toggle.checked) {
+      legend.replaceChildren(...flatOrder);
+      return;
+    }
+    // Snapshot the current drag order. Grouping never writes to local storage.
+    flatOrder = Array.from(legend.children);
+    const groups = new Map();
+    for (const row of flatOrder) {
+      const key = prefix(row);
+      if (!key || counts.get(key) < 2) continue;
+      if (!groups.has(key)) {
+        const group = document.createElement('details');
+        group.open = true;
+        const summary = document.createElement('summary');
+        const checkbox = document.createElement('input');
+        checkbox.type = 'checkbox';
+        checkbox.setAttribute('aria-label', 'Show communities starting with ' + key);
+        checkbox.addEventListener('change', () => {
+          setVisibility(!checkbox.checked, group);
+        });
+        summary.append(checkbox, key + ' (' + counts.get(key) + ')');
+        group.append(summary);
+        row.before(group);
+        groups.set(key, group);
+      }
+      groups.get(key).append(row);
+    }
+    syncLegendGroups();
+  });
+}
+
+function syncLegendGroups() {
+  for (const group of document.querySelectorAll('#legend details')) {
+    const checkbox = group.querySelector('summary input');
+    const total = group.querySelectorAll('.legend-cb').length;
+    const visible = group.querySelectorAll('.legend-cb:checked').length;
+    checkbox.checked = visible === total;
+    checkbox.indeterminate = visible > 0 && visible < total;
+  }
+}
+
+function enableLegendReordering(legend) {
+  const rows = Array.from(legend.children);
+  const key = 'graphify-legend-order:' + location.pathname;
+  try {
+    const saved = JSON.parse(localStorage.getItem(key));
+    if (Array.isArray(saved)) {
+      const remaining = new Map(rows.map(row => [row.dataset.community, row]));
+      for (const id of saved) {
+        if (remaining.has(id)) { legend.append(remaining.get(id)); remaining.delete(id); }
+      }
+      for (const row of remaining.values()) legend.append(row);
+    }
+  } catch (_) { /* Storage is optional for local HTML files. */ }
+  function move(row, before) {
+    legend.insertBefore(row, before);
+    const ids = Array.from(legend.children, item => item.dataset.community);
+    try { localStorage.setItem(key, JSON.stringify(ids)); } catch (_) {}
+  }
+  let dragged = null;
+  for (const row of rows) {
+    const grip = document.createElement('button');
+    grip.type = 'button';
+    grip.className = 'legend-grip';
+    grip.title = 'Drag to reorder, or use the up and down arrow keys';
+    grip.setAttribute('aria-label', 'Move ' + row.querySelector('.legend-label').textContent);
+    grip.textContent = '↕';
+    grip.draggable = true;
+    grip.addEventListener('click', event => event.stopPropagation());
+    grip.addEventListener('keydown', event => {
+      const up = event.key === 'ArrowUp', down = event.key === 'ArrowDown';
+      if (!up && !down) return;
+      event.preventDefault();
+      if (up && row.previousElementSibling) move(row, row.previousElementSibling);
+      if (down && row.nextElementSibling) move(row, row.nextElementSibling.nextElementSibling);
+      grip.focus();
+    });
+    grip.addEventListener('dragstart', event => {
+      dragged = row;
+      event.dataTransfer.effectAllowed = 'move';
+      event.dataTransfer.setData('text/plain', row.dataset.community);
+    });
+    grip.addEventListener('dragend', () => { dragged = null; });
+    row.addEventListener('dragover', event => { if (dragged) event.preventDefault(); });
+    row.addEventListener('drop', event => {
+      if (!dragged || dragged === row) return;
+      event.preventDefault();
+      const rect = row.getBoundingClientRect();
+      move(dragged, event.clientY < rect.top + rect.height / 2 ? row : row.nextElementSibling);
+      dragged = null;
+    });
+    row.prepend(grip);
+  }
+}
+
+const RAW_NODES = [{"id": "story_christopher", "label": "Detective Christopher \u0643\u0631\u064a\u0633\u062a\u0648\u0641\u0631", "color": {"background": "#4E79A7", "border": "#4E79A7", "highlight": {"background": "#ffffff", "border": "#4E79A7"}}, "size": 22.0, "font": {"size": 12, "color": "#ffffff"}, "title": "Detective Christopher \u0643\u0631\u064a\u0633\u062a\u0648\u0641\u0631", "community": 0, "community_name": "Already Empty Coffins \u0627\u0644\u062a\u0648\u0627\u0628\u064a\u062a \u0627\u0644\u0641\u0627\u0631\u063a\u0629", "source_file": "STORY.md", "file_type": "concept", "degree": 4}, {"id": "story_empty", "label": "Already Empty Coffins \u0627\u0644\u062a\u0648\u0627\u0628\u064a\u062a \u0627\u0644\u0641\u0627\u0631\u063a\u0629", "color": {"background": "#4E79A7", "border": "#4E79A7", "highlight": {"background": "#ffffff", "border": "#4E79A7"}}, "size": 34.0, "font": {"size": 12, "color": "#ffffff"}, "title": "Already Empty Coffins \u0627\u0644\u062a\u0648\u0627\u0628\u064a\u062a \u0627\u0644\u0641\u0627\u0631\u063a\u0629", "community": 0, "community_name": "Already Empty Coffins \u0627\u0644\u062a\u0648\u0627\u0628\u064a\u062a \u0627\u0644\u0641\u0627\u0631\u063a\u0629", "source_file": "STORY.md", "file_type": "concept", "degree": 8}, {"id": "story_ending", "label": "Endings \u0627\u0644\u0646\u0647\u0627\u064a\u0627\u062a", "color": {"background": "#4E79A7", "border": "#4E79A7", "highlight": {"background": "#ffffff", "border": "#4E79A7"}}, "size": 16.0, "font": {"size": 12, "color": "#ffffff"}, "title": "Endings \u0627\u0644\u0646\u0647\u0627\u064a\u0627\u062a", "community": 0, "community_name": "Already Empty Coffins \u0627\u0644\u062a\u0648\u0627\u0628\u064a\u062a \u0627\u0644\u0641\u0627\u0631\u063a\u0629", "source_file": "STORY.md", "file_type": "concept", "degree": 2}, {"id": "story_hunger", "label": "Hunger \u0627\u0644\u062c\u0648\u0639", "color": {"background": "#4E79A7", "border": "#4E79A7", "highlight": {"background": "#ffffff", "border": "#4E79A7"}}, "size": 25.0, "font": {"size": 12, "color": "#ffffff"}, "title": "Hunger \u0627\u0644\u062c\u0648\u0639", "community": 0, "community_name": "Already Empty Coffins \u0627\u0644\u062a\u0648\u0627\u0628\u064a\u062a \u0627\u0644\u0641\u0627\u0631\u063a\u0629", "source_file": "STORY.md", "file_type": "concept", "degree": 5}, {"id": "story_hunt", "label": "Rare Live Hunts \u0627\u0644\u0635\u064a\u062f \u0627\u0644\u062d\u064a", "color": {"background": "#4E79A7", "border": "#4E79A7", "highlight": {"background": "#ffffff", "border": "#4E79A7"}}, "size": 22.0, "font": {"size": 12, "color": "#ffffff"}, "title": "Rare Live Hunts \u0627\u0644\u0635\u064a\u062f \u0627\u0644\u062d\u064a", "community": 0, "community_name": "Already Empty Coffins \u0627\u0644\u062a\u0648\u0627\u0628\u064a\u062a \u0627\u0644\u0641\u0627\u0631\u063a\u0629", "source_file": "STORY.md", "file_type": "concept", "degree": 4}, {"id": "story_rival", "label": "Rival In The Deep \u0627\u0644\u0645\u0646\u0627\u0641\u0633", "color": {"background": "#4E79A7", "border": "#4E79A7", "highlight": {"background": "#ffffff", "border": "#4E79A7"}}, "size": 19.0, "font": {"size": 12, "color": "#ffffff"}, "title": "Rival In The Deep \u0627\u0644\u0645\u0646\u0627\u0641\u0633", "community": 0, "community_name": "Already Empty Coffins \u0627\u0644\u062a\u0648\u0627\u0628\u064a\u062a \u0627\u0644\u0641\u0627\u0631\u063a\u0629", "source_file": "STORY.md", "file_type": "concept", "degree": 3}, {"id": "story_zonef", "label": "Zone F Deep \u0627\u0644\u0623\u0639\u0645\u0627\u0642", "color": {"background": "#4E79A7", "border": "#4E79A7", "highlight": {"background": "#ffffff", "border": "#4E79A7"}}, "size": 19.0, "font": {"size": 12, "color": "#ffffff"}, "title": "Zone F Deep \u0627\u0644\u0623\u0639\u0645\u0627\u0642", "community": 0, "community_name": "Already Empty Coffins \u0627\u0644\u062a\u0648\u0627\u0628\u064a\u062a \u0627\u0644\u0641\u0627\u0631\u063a\u0629", "source_file": "STORY.md", "file_type": "concept", "degree": 3}, {"id": "tech_keeperai", "label": "Keeper And Searcher AI \u0630\u0643\u0627\u0621 \u0627\u0644\u062e\u0635\u0648\u0645", "color": {"background": "#4E79A7", "border": "#4E79A7", "highlight": {"background": "#ffffff", "border": "#4E79A7"}}, "size": 19.0, "font": {"size": 12, "color": "#ffffff"}, "title": "Keeper And Searcher AI \u0630\u0643\u0627\u0621 \u0627\u0644\u062e\u0635\u0648\u0645", "community": 0, "community_name": "Already Empty Coffins \u0627\u0644\u062a\u0648\u0627\u0628\u064a\u062a \u0627\u0644\u0641\u0627\u0631\u063a\u0629", "source_file": "TECH.md", "file_type": "concept", "degree": 3}, {"id": "tech_phase3", "label": "Phase 3 World \u0627\u0644\u0645\u0631\u062d\u0644\u0629 3", "color": {"background": "#4E79A7", "border": "#4E79A7", "highlight": {"background": "#ffffff", "border": "#4E79A7"}}, "size": 25.0, "font": {"size": 12, "color": "#ffffff"}, "title": "Phase 3 World \u0627\u0644\u0645\u0631\u062d\u0644\u0629 3", "community": 0, "community_name": "Already Empty Coffins \u0627\u0644\u062a\u0648\u0627\u0628\u064a\u062a \u0627\u0644\u0641\u0627\u0631\u063a\u0629", "source_file": "TECH.md", "file_type": "concept", "degree": 5}, {"id": "tech_phase4", "label": "Phase 4 Hunt And Ending \u0627\u0644\u0645\u0631\u062d\u0644\u0629 4", "color": {"background": "#4E79A7", "border": "#4E79A7", "highlight": {"background": "#ffffff", "border": "#4E79A7"}}, "size": 25.0, "font": {"size": 12, "color": "#ffffff"}, "title": "Phase 4 Hunt And Ending \u0627\u0644\u0645\u0631\u062d\u0644\u0629 4", "community": 0, "community_name": "Already Empty Coffins \u0627\u0644\u062a\u0648\u0627\u0628\u064a\u062a \u0627\u0644\u0641\u0627\u0631\u063a\u0629", "source_file": "TECH.md", "file_type": "concept", "degree": 5}, {"id": "tech_web", "label": "Web Test Builds \u0646\u0633\u062e \u0627\u0644\u0648\u064a\u0628", "color": {"background": "#4E79A7", "border": "#4E79A7", "highlight": {"background": "#ffffff", "border": "#4E79A7"}}, "size": 16.0, "font": {"size": 12, "color": "#ffffff"}, "title": "Web Test Builds \u0646\u0633\u062e \u0627\u0644\u0648\u064a\u0628", "community": 0, "community_name": "Already Empty Coffins \u0627\u0644\u062a\u0648\u0627\u0628\u064a\u062a \u0627\u0644\u0641\u0627\u0631\u063a\u0629", "source_file": "TECH.md", "file_type": "concept", "degree": 2}, {"id": "vision_open", "label": "Open Questions \u0623\u0633\u0626\u0644\u0629 \u0645\u0641\u062a\u0648\u062d\u0629", "color": {"background": "#4E79A7", "border": "#4E79A7", "highlight": {"background": "#ffffff", "border": "#4E79A7"}}, "size": 19.0, "font": {"size": 12, "color": "#ffffff"}, "title": "Open Questions \u0623\u0633\u0626\u0644\u0629 \u0645\u0641\u062a\u0648\u062d\u0629", "community": 0, "community_name": "Already Empty Coffins \u0627\u0644\u062a\u0648\u0627\u0628\u064a\u062a \u0627\u0644\u0641\u0627\u0631\u063a\u0629", "source_file": "VISION.md", "file_type": "concept", "degree": 3}, {"id": "vision_rejstory", "label": "Rejected Amnesia Story \u0645\u0631\u0641\u0648\u0636 \u0627\u0644\u0646\u0633\u064a\u0627\u0646", "color": {"background": "#4E79A7", "border": "#4E79A7", "highlight": {"background": "#ffffff", "border": "#4E79A7"}}, "size": 13.0, "font": {"size": 0, "color": "#ffffff"}, "title": "Rejected Amnesia Story \u0645\u0631\u0641\u0648\u0636 \u0627\u0644\u0646\u0633\u064a\u0627\u0646", "community": 0, "community_name": "Already Empty Coffins \u0627\u0644\u062a\u0648\u0627\u0628\u064a\u062a \u0627\u0644\u0641\u0627\u0631\u063a\u0629", "source_file": "VISION.md", "file_type": "concept", "degree": 1}, {"id": "visuals_audio", "label": "Spatial Audio Guidance \u0627\u0644\u0635\u0648\u062a \u0627\u0644\u0645\u0643\u0627\u0646\u064a", "color": {"background": "#4E79A7", "border": "#4E79A7", "highlight": {"background": "#ffffff", "border": "#4E79A7"}}, "size": 22.0, "font": {"size": 12, "color": "#ffffff"}, "title": "Spatial Audio Guidance \u0627\u0644\u0635\u0648\u062a \u0627\u0644\u0645\u0643\u0627\u0646\u064a", "community": 0, "community_name": "Already Empty Coffins \u0627\u0644\u062a\u0648\u0627\u0628\u064a\u062a \u0627\u0644\u0641\u0627\u0631\u063a\u0629", "source_file": "VISUALS.md", "file_type": "concept", "degree": 4}, {"id": "visuals_openings", "label": "Surface Through Openings \u0627\u0644\u0633\u0637\u062d \u0645\u0646 \u0627\u0644\u0641\u062a\u062d\u0627\u062a", "color": {"background": "#4E79A7", "border": "#4E79A7", "highlight": {"background": "#ffffff", "border": "#4E79A7"}}, "size": 19.0, "font": {"size": 12, "color": "#ffffff"}, "title": "Surface Through Openings \u0627\u0644\u0633\u0637\u062d \u0645\u0646 \u0627\u0644\u0641\u062a\u062d\u0627\u062a", "community": 0, "community_name": "Already Empty Coffins \u0627\u0644\u062a\u0648\u0627\u0628\u064a\u062a \u0627\u0644\u0641\u0627\u0631\u063a\u0629", "source_file": "VISUALS.md", "file_type": "concept", "degree": 3}, {"id": "visuals_surface", "label": "Muffled Surface Sounds \u0623\u0635\u0648\u0627\u062a \u0627\u0644\u0633\u0637\u062d", "color": {"background": "#4E79A7", "border": "#4E79A7", "highlight": {"background": "#ffffff", "border": "#4E79A7"}}, "size": 16.0, "font": {"size": 12, "color": "#ffffff"}, "title": "Muffled Surface Sounds \u0623\u0635\u0648\u0627\u062a \u0627\u0644\u0633\u0637\u062d", "community": 0, "community_name": "Already Empty Coffins \u0627\u0644\u062a\u0648\u0627\u0628\u064a\u062a \u0627\u0644\u0641\u0627\u0631\u063a\u0629", "source_file": "VISUALS.md", "file_type": "concept", "degree": 2}, {"id": "story_chapter1", "label": "Chapter One \u0627\u0644\u0641\u0635\u0644 \u0627\u0644\u0623\u0648\u0644", "color": {"background": "#F28E2B", "border": "#F28E2B", "highlight": {"background": "#ffffff", "border": "#F28E2B"}}, "size": 25.0, "font": {"size": 12, "color": "#ffffff"}, "title": "Chapter One \u0627\u0644\u0641\u0635\u0644 \u0627\u0644\u0623\u0648\u0644", "community": 1, "community_name": "Exposure \u0627\u0644\u0627\u0646\u0643\u0634\u0627\u0641", "source_file": "STORY.md", "file_type": "concept", "degree": 5}, {"id": "story_decay", "label": "Corpse Ripeness \u0646\u0636\u062c \u0627\u0644\u062c\u062b\u0629", "color": {"background": "#F28E2B", "border": "#F28E2B", "highlight": {"background": "#ffffff", "border": "#F28E2B"}}, "size": 22.0, "font": {"size": 12, "color": "#ffffff"}, "title": "Corpse Ripeness \u0646\u0636\u062c \u0627\u0644\u062c\u062b\u0629", "community": 1, "community_name": "Exposure \u0627\u0644\u0627\u0646\u0643\u0634\u0627\u0641", "source_file": "STORY.md", "file_type": "concept", "degree": 4}, {"id": "story_exposure", "label": "Exposure \u0627\u0644\u0627\u0646\u0643\u0634\u0627\u0641", "color": {"background": "#F28E2B", "border": "#F28E2B", "highlight": {"background": "#ffffff", "border": "#F28E2B"}}, "size": 28.0, "font": {"size": 12, "color": "#ffffff"}, "title": "Exposure \u0627\u0644\u0627\u0646\u0643\u0634\u0627\u0641", "community": 1, "community_name": "Exposure \u0627\u0644\u0627\u0646\u0643\u0634\u0627\u0641", "source_file": "STORY.md", "file_type": "concept", "degree": 6}, {"id": "story_grief", "label": "Visited Graves Hold Sorrow \u0627\u0644\u062d\u0632\u0646 \u0641\u064a \u0627\u0644\u0642\u0628\u0648\u0631 \u0627\u0644\u0645\u0632\u0627\u0631\u0629", "color": {"background": "#F28E2B", "border": "#F28E2B", "highlight": {"background": "#ffffff", "border": "#F28E2B"}}, "size": 19.0, "font": {"size": 12, "color": "#ffffff"}, "title": "Visited Graves Hold Sorrow \u0627\u0644\u062d\u0632\u0646 \u0641\u064a \u0627\u0644\u0642\u0628\u0648\u0631 \u0627\u0644\u0645\u0632\u0627\u0631\u0629", "community": 1, "community_name": "Exposure \u0627\u0644\u0627\u0646\u0643\u0634\u0627\u0641", "source_file": "STORY.md", "file_type": "concept", "degree": 3}, {"id": "story_keeper", "label": "Cemetery Keeper \u0627\u0644\u062d\u0627\u0631\u0633", "color": {"background": "#F28E2B", "border": "#F28E2B", "highlight": {"background": "#ffffff", "border": "#F28E2B"}}, "size": 28.0, "font": {"size": 12, "color": "#ffffff"}, "title": "Cemetery Keeper \u0627\u0644\u062d\u0627\u0631\u0633", "community": 1, "community_name": "Exposure \u0627\u0644\u0627\u0646\u0643\u0634\u0627\u0641", "source_file": "STORY.md", "file_type": "concept", "degree": 6}, {"id": "story_loop", "label": "Gameplay Loop \u062d\u0644\u0642\u0629 \u0627\u0644\u0644\u0639\u0628", "color": {"background": "#F28E2B", "border": "#F28E2B", "highlight": {"background": "#ffffff", "border": "#F28E2B"}}, "size": 28.0, "font": {"size": 12, "color": "#ffffff"}, "title": "Gameplay Loop \u062d\u0644\u0642\u0629 \u0627\u0644\u0644\u0639\u0628", "community": 1, "community_name": "Exposure \u0627\u0644\u0627\u0646\u0643\u0634\u0627\u0641", "source_file": "STORY.md", "file_type": "concept", "degree": 6}, {"id": "story_zonea", "label": "Zone A Burrow \u0627\u0644\u062c\u062d\u0631", "color": {"background": "#F28E2B", "border": "#F28E2B", "highlight": {"background": "#ffffff", "border": "#F28E2B"}}, "size": 22.0, "font": {"size": 12, "color": "#ffffff"}, "title": "Zone A Burrow \u0627\u0644\u062c\u062d\u0631", "community": 1, "community_name": "Exposure \u0627\u0644\u0627\u0646\u0643\u0634\u0627\u0641", "source_file": "STORY.md", "file_type": "concept", "degree": 4}, {"id": "story_zoneb", "label": "Zone B Fresh Rows \u0627\u0644\u0642\u0628\u0648\u0631 \u0627\u0644\u062c\u062f\u064a\u062f\u0629", "color": {"background": "#F28E2B", "border": "#F28E2B", "highlight": {"background": "#ffffff", "border": "#F28E2B"}}, "size": 25.0, "font": {"size": 12, "color": "#ffffff"}, "title": "Zone B Fresh Rows \u0627\u0644\u0642\u0628\u0648\u0631 \u0627\u0644\u062c\u062f\u064a\u062f\u0629", "community": 1, "community_name": "Exposure \u0627\u0644\u0627\u0646\u0643\u0634\u0627\u0641", "source_file": "STORY.md", "file_type": "concept", "degree": 5}, {"id": "tech_grave", "label": "Reusable Grave Unit \u0648\u062d\u062f\u0629 \u0627\u0644\u0642\u0628\u0631", "color": {"background": "#F28E2B", "border": "#F28E2B", "highlight": {"background": "#ffffff", "border": "#F28E2B"}}, "size": 22.0, "font": {"size": 12, "color": "#ffffff"}, "title": "Reusable Grave Unit \u0648\u062d\u062f\u0629 \u0627\u0644\u0642\u0628\u0631", "community": 1, "community_name": "Exposure \u0627\u0644\u0627\u0646\u0643\u0634\u0627\u0641", "source_file": "TECH.md", "file_type": "concept", "degree": 4}, {"id": "tech_noise", "label": "Fast Or Slow Digging \u0633\u0631\u0639\u0629 \u0627\u0644\u062d\u0641\u0631", "color": {"background": "#F28E2B", "border": "#F28E2B", "highlight": {"background": "#ffffff", "border": "#F28E2B"}}, "size": 19.0, "font": {"size": 12, "color": "#ffffff"}, "title": "Fast Or Slow Digging \u0633\u0631\u0639\u0629 \u0627\u0644\u062d\u0641\u0631", "community": 1, "community_name": "Exposure \u0627\u0644\u0627\u0646\u0643\u0634\u0627\u0641", "source_file": "TECH.md", "file_type": "concept", "degree": 3}, {"id": "tech_phase1", "label": "Phase 1 Digging And One Grave \u0627\u0644\u0645\u0631\u062d\u0644\u0629 1", "color": {"background": "#F28E2B", "border": "#F28E2B", "highlight": {"background": "#ffffff", "border": "#F28E2B"}}, "size": 28.0, "font": {"size": 12, "color": "#ffffff"}, "title": "Phase 1 Digging And One Grave \u0627\u0644\u0645\u0631\u062d\u0644\u0629 1", "community": 1, "community_name": "Exposure \u0627\u0644\u0627\u0646\u0643\u0634\u0627\u0641", "source_file": "TECH.md", "file_type": "concept", "degree": 6}, {"id": "tech_phase2", "label": "Phase 2 Survival \u0627\u0644\u0645\u0631\u062d\u0644\u0629 2", "color": {"background": "#F28E2B", "border": "#F28E2B", "highlight": {"background": "#ffffff", "border": "#F28E2B"}}, "size": 28.0, "font": {"size": 12, "color": "#ffffff"}, "title": "Phase 2 Survival \u0627\u0644\u0645\u0631\u062d\u0644\u0629 2", "community": 1, "community_name": "Exposure \u0627\u0644\u0627\u0646\u0643\u0634\u0627\u0641", "source_file": "TECH.md", "file_type": "concept", "degree": 6}, {"id": "tech_stages", "label": "Wall Deformation Stages \u0645\u0631\u0627\u062d\u0644 \u062a\u0634\u0648\u0647 \u0627\u0644\u062c\u062f\u0627\u0631", "color": {"background": "#F28E2B", "border": "#F28E2B", "highlight": {"background": "#ffffff", "border": "#F28E2B"}}, "size": 16.0, "font": {"size": 12, "color": "#ffffff"}, "title": "Wall Deformation Stages \u0645\u0631\u0627\u062d\u0644 \u062a\u0634\u0648\u0647 \u0627\u0644\u062c\u062f\u0627\u0631", "community": 1, "community_name": "Exposure \u0627\u0644\u0627\u0646\u0643\u0634\u0627\u0641", "source_file": "TECH.md", "file_type": "concept", "degree": 2}, {"id": "tech_constraints", "label": "Mobile And Claude Code Constraints \u0642\u064a\u0648\u062f \u0627\u0644\u0647\u0627\u062a\u0641", "color": {"background": "#E15759", "border": "#E15759", "highlight": {"background": "#ffffff", "border": "#E15759"}}, "size": 28.0, "font": {"size": 12, "color": "#ffffff"}, "title": "Mobile And Claude Code Constraints \u0642\u064a\u0648\u062f \u0627\u0644\u0647\u0627\u062a\u0641", "community": 2, "community_name": "Digging System \u0646\u0638\u0627\u0645 \u0627\u0644\u062d\u0641\u0631", "source_file": "TECH.md", "file_type": "concept", "degree": 6}, {"id": "tech_digging", "label": "Digging System \u0646\u0638\u0627\u0645 \u0627\u0644\u062d\u0641\u0631", "color": {"background": "#E15759", "border": "#E15759", "highlight": {"background": "#ffffff", "border": "#E15759"}}, "size": 40.0, "font": {"size": 12, "color": "#ffffff"}, "title": "Digging System \u0646\u0638\u0627\u0645 \u0627\u0644\u062d\u0641\u0631", "community": 2, "community_name": "Digging System \u0646\u0638\u0627\u0645 \u0627\u0644\u062d\u0641\u0631", "source_file": "TECH.md", "file_type": "concept", "degree": 10}, {"id": "tech_godot", "label": "Godot 4.7.2 Compatibility \u0627\u0644\u0645\u062d\u0631\u0643", "color": {"background": "#E15759", "border": "#E15759", "highlight": {"background": "#ffffff", "border": "#E15759"}}, "size": 13.0, "font": {"size": 0, "color": "#ffffff"}, "title": "Godot 4.7.2 Compatibility \u0627\u0644\u0645\u062d\u0631\u0643", "community": 2, "community_name": "Digging System \u0646\u0638\u0627\u0645 \u0627\u0644\u062d\u0641\u0631", "source_file": "TECH.md", "file_type": "concept", "degree": 1}, {"id": "tech_mcp", "label": "Godot MCP Link \u0627\u0644\u0631\u0628\u0637", "color": {"background": "#E15759", "border": "#E15759", "highlight": {"background": "#ffffff", "border": "#E15759"}}, "size": 13.0, "font": {"size": 0, "color": "#ffffff"}, "title": "Godot MCP Link \u0627\u0644\u0631\u0628\u0637", "community": 2, "community_name": "Digging System \u0646\u0638\u0627\u0645 \u0627\u0644\u062d\u0641\u0631", "source_file": "TECH.md", "file_type": "concept", "degree": 1}, {"id": "tech_modular", "label": "Modular Tunnel Meshes \u0642\u0637\u0639 \u0627\u0644\u0623\u0646\u0641\u0627\u0642", "color": {"background": "#E15759", "border": "#E15759", "highlight": {"background": "#ffffff", "border": "#E15759"}}, "size": 16.0, "font": {"size": 12, "color": "#ffffff"}, "title": "Modular Tunnel Meshes \u0642\u0637\u0639 \u0627\u0644\u0623\u0646\u0641\u0627\u0642", "community": 2, "community_name": "Digging System \u0646\u0638\u0627\u0645 \u0627\u0644\u062d\u0641\u0631", "source_file": "TECH.md", "file_type": "concept", "degree": 2}, {"id": "tech_touch", "label": "Touch Controls \u062a\u062d\u0643\u0645 \u0627\u0644\u0644\u0645\u0633", "color": {"background": "#E15759", "border": "#E15759", "highlight": {"background": "#ffffff", "border": "#E15759"}}, "size": 19.0, "font": {"size": 12, "color": "#ffffff"}, "title": "Touch Controls \u062a\u062d\u0643\u0645 \u0627\u0644\u0644\u0645\u0633", "community": 2, "community_name": "Digging System \u0646\u0638\u0627\u0645 \u0627\u0644\u062d\u0641\u0631", "source_file": "TECH.md", "file_type": "concept", "degree": 3}, {"id": "vision_excluded", "label": "Excluded Features \u0627\u0644\u0645\u0633\u062a\u0628\u0639\u062f", "color": {"background": "#E15759", "border": "#E15759", "highlight": {"background": "#ffffff", "border": "#E15759"}}, "size": 16.0, "font": {"size": 12, "color": "#ffffff"}, "title": "Excluded Features \u0627\u0644\u0645\u0633\u062a\u0628\u0639\u062f", "community": 2, "community_name": "Digging System \u0646\u0638\u0627\u0645 \u0627\u0644\u062d\u0641\u0631", "source_file": "VISION.md", "file_type": "concept", "degree": 2}, {"id": "vision_explore", "label": "Exploration Over Text \u0627\u0644\u0627\u0633\u062a\u0643\u0634\u0627\u0641 \u0642\u0628\u0644 \u0627\u0644\u0646\u0635", "color": {"background": "#E15759", "border": "#E15759", "highlight": {"background": "#ffffff", "border": "#E15759"}}, "size": 19.0, "font": {"size": 12, "color": "#ffffff"}, "title": "Exploration Over Text \u0627\u0644\u0627\u0633\u062a\u0643\u0634\u0627\u0641 \u0642\u0628\u0644 \u0627\u0644\u0646\u0635", "community": 2, "community_name": "Digging System \u0646\u0638\u0627\u0645 \u0627\u0644\u062d\u0641\u0631", "source_file": "VISION.md", "file_type": "concept", "degree": 3}, {"id": "vision_game", "label": "Hungry Sorrow \u0627\u0644\u0644\u0639\u0628\u0629", "color": {"background": "#E15759", "border": "#E15759", "highlight": {"background": "#ffffff", "border": "#E15759"}}, "size": 28.0, "font": {"size": 12, "color": "#ffffff"}, "title": "Hungry Sorrow \u0627\u0644\u0644\u0639\u0628\u0629", "community": 2, "community_name": "Digging System \u0646\u0638\u0627\u0645 \u0627\u0644\u062d\u0641\u0631", "source_file": "VISION.md", "file_type": "concept", "degree": 6}, {"id": "vision_prebuilt", "label": "Prebuilt World \u0639\u0627\u0644\u0645 \u062c\u0627\u0647\u0632", "color": {"background": "#E15759", "border": "#E15759", "highlight": {"background": "#ffffff", "border": "#E15759"}}, "size": 16.0, "font": {"size": 12, "color": "#ffffff"}, "title": "Prebuilt World \u0639\u0627\u0644\u0645 \u062c\u0627\u0647\u0632", "community": 2, "community_name": "Digging System \u0646\u0638\u0627\u0645 \u0627\u0644\u062d\u0641\u0631", "source_file": "VISION.md", "file_type": "concept", "degree": 2}, {"id": "vision_scope", "label": "80 Percent Underground \u0627\u0644\u0646\u0637\u0627\u0642", "color": {"background": "#E15759", "border": "#E15759", "highlight": {"background": "#ffffff", "border": "#E15759"}}, "size": 25.0, "font": {"size": 12, "color": "#ffffff"}, "title": "80 Percent Underground \u0627\u0644\u0646\u0637\u0627\u0642", "community": 2, "community_name": "Digging System \u0646\u0638\u0627\u0645 \u0627\u0644\u062d\u0641\u0631", "source_file": "VISION.md", "file_type": "concept", "degree": 5}, {"id": "story_monologue", "label": "Internal Monologue \u0627\u0644\u0646\u0635\u0648\u0635 \u0627\u0644\u062f\u0627\u062e\u0644\u064a\u0629", "color": {"background": "#76B7B2", "border": "#76B7B2", "highlight": {"background": "#ffffff", "border": "#76B7B2"}}, "size": 25.0, "font": {"size": 12, "color": "#ffffff"}, "title": "Internal Monologue \u0627\u0644\u0646\u0635\u0648\u0635 \u0627\u0644\u062f\u0627\u062e\u0644\u064a\u0629", "community": 3, "community_name": "Core Systems \u0627\u0644\u0623\u0646\u0638\u0645\u0629", "source_file": "STORY.md", "file_type": "concept", "degree": 5}, {"id": "tech_data", "label": "Data Driven Text Events \u0645\u0644\u0641\u0627\u062a \u0627\u0644\u0628\u064a\u0627\u0646\u0627\u062a", "color": {"background": "#76B7B2", "border": "#76B7B2", "highlight": {"background": "#ffffff", "border": "#76B7B2"}}, "size": 16.0, "font": {"size": 12, "color": "#ffffff"}, "title": "Data Driven Text Events \u0645\u0644\u0641\u0627\u062a \u0627\u0644\u0628\u064a\u0627\u0646\u0627\u062a", "community": 3, "community_name": "Core Systems \u0627\u0644\u0623\u0646\u0638\u0645\u0629", "source_file": "TECH.md", "file_type": "concept", "degree": 2}, {"id": "tech_systems", "label": "Core Systems \u0627\u0644\u0623\u0646\u0638\u0645\u0629", "color": {"background": "#76B7B2", "border": "#76B7B2", "highlight": {"background": "#ffffff", "border": "#76B7B2"}}, "size": 40.0, "font": {"size": 12, "color": "#ffffff"}, "title": "Core Systems \u0627\u0644\u0623\u0646\u0638\u0645\u0629", "community": 3, "community_name": "Core Systems \u0627\u0644\u0623\u0646\u0638\u0645\u0629", "source_file": "TECH.md", "file_type": "concept", "degree": 10}, {"id": "vision_english", "label": "English Only In Game \u0627\u0644\u0625\u0646\u062c\u0644\u064a\u0632\u064a\u0629 \u0641\u0642\u0637", "color": {"background": "#76B7B2", "border": "#76B7B2", "highlight": {"background": "#ffffff", "border": "#76B7B2"}}, "size": 13.0, "font": {"size": 0, "color": "#ffffff"}, "title": "English Only In Game \u0627\u0644\u0625\u0646\u062c\u0644\u064a\u0632\u064a\u0629 \u0641\u0642\u0637", "community": 3, "community_name": "Core Systems \u0627\u0644\u0623\u0646\u0638\u0645\u0629", "source_file": "VISION.md", "file_type": "concept", "degree": 1}, {"id": "vision_hidden", "label": "Hidden Conscious Creature \u0627\u0644\u0645\u062e\u0644\u0648\u0642", "color": {"background": "#76B7B2", "border": "#76B7B2", "highlight": {"background": "#ffffff", "border": "#76B7B2"}}, "size": 19.0, "font": {"size": 12, "color": "#ffffff"}, "title": "Hidden Conscious Creature \u0627\u0644\u0645\u062e\u0644\u0648\u0642", "community": 3, "community_name": "Core Systems \u0627\u0644\u0623\u0646\u0638\u0645\u0629", "source_file": "VISION.md", "file_type": "concept", "degree": 3}, {"id": "vision_inspo", "label": "I Live Under Your House \u0627\u0644\u0645\u0631\u062c\u0639", "color": {"background": "#76B7B2", "border": "#76B7B2", "highlight": {"background": "#ffffff", "border": "#76B7B2"}}, "size": 19.0, "font": {"size": 12, "color": "#ffffff"}, "title": "I Live Under Your House \u0627\u0644\u0645\u0631\u062c\u0639", "community": 3, "community_name": "Core Systems \u0627\u0644\u0623\u0646\u0638\u0645\u0629", "source_file": "VISION.md", "file_type": "concept", "degree": 3}, {"id": "vision_player", "label": "Survive As The Monster \u0627\u0644\u0646\u062c\u0627\u0629 \u0643\u0648\u062d\u0634", "color": {"background": "#76B7B2", "border": "#76B7B2", "highlight": {"background": "#ffffff", "border": "#76B7B2"}}, "size": 25.0, "font": {"size": 12, "color": "#ffffff"}, "title": "Survive As The Monster \u0627\u0644\u0646\u062c\u0627\u0629 \u0643\u0648\u062d\u0634", "community": 3, "community_name": "Core Systems \u0627\u0644\u0623\u0646\u0638\u0645\u0629", "source_file": "VISION.md", "file_type": "concept", "degree": 5}, {"id": "visuals_original", "label": "Original Assets Rule \u0623\u0635\u0627\u0644\u0629 \u0627\u0644\u0623\u064a\u0642\u0648\u0646\u0627\u062a \u0648\u0627\u0644\u0646\u0635\u0648\u0635", "color": {"background": "#76B7B2", "border": "#76B7B2", "highlight": {"background": "#ffffff", "border": "#76B7B2"}}, "size": 16.0, "font": {"size": 12, "color": "#ffffff"}, "title": "Original Assets Rule \u0623\u0635\u0627\u0644\u0629 \u0627\u0644\u0623\u064a\u0642\u0648\u0646\u0627\u062a \u0648\u0627\u0644\u0646\u0635\u0648\u0635", "community": 3, "community_name": "Core Systems \u0627\u0644\u0623\u0646\u0638\u0645\u0629", "source_file": "VISUALS.md", "file_type": "concept", "degree": 2}, {"id": "visuals_refs", "label": "Reference Images \u0627\u0644\u0635\u0648\u0631 \u0627\u0644\u0645\u0631\u062c\u0639\u064a\u0629", "color": {"background": "#76B7B2", "border": "#76B7B2", "highlight": {"background": "#ffffff", "border": "#76B7B2"}}, "size": 19.0, "font": {"size": 12, "color": "#ffffff"}, "title": "Reference Images \u0627\u0644\u0635\u0648\u0631 \u0627\u0644\u0645\u0631\u062c\u0639\u064a\u0629", "community": 3, "community_name": "Core Systems \u0627\u0644\u0623\u0646\u0638\u0645\u0629", "source_file": "VISUALS.md", "file_type": "concept", "degree": 3}, {"id": "visuals_tunnelref", "label": "Empty Tunnel Reference \u0645\u0631\u062c\u0639 \u0627\u0644\u0646\u0641\u0642 \u0627\u0644\u0641\u0627\u0631\u063a", "color": {"background": "#76B7B2", "border": "#76B7B2", "highlight": {"background": "#ffffff", "border": "#76B7B2"}}, "size": 16.0, "font": {"size": 12, "color": "#ffffff"}, "title": "Empty Tunnel Reference \u0645\u0631\u062c\u0639 \u0627\u0644\u0646\u0641\u0642 \u0627\u0644\u0641\u0627\u0631\u063a", "community": 3, "community_name": "Core Systems \u0627\u0644\u0623\u0646\u0638\u0645\u0629", "source_file": "VISUALS.md", "file_type": "concept", "degree": 2}, {"id": "story_zonec", "label": "Zone C Old Rows \u0627\u0644\u0642\u0628\u0648\u0631 \u0627\u0644\u0642\u062f\u064a\u0645\u0629", "color": {"background": "#59A14F", "border": "#59A14F", "highlight": {"background": "#ffffff", "border": "#59A14F"}}, "size": 19.0, "font": {"size": 12, "color": "#ffffff"}, "title": "Zone C Old Rows \u0627\u0644\u0642\u0628\u0648\u0631 \u0627\u0644\u0642\u062f\u064a\u0645\u0629", "community": 4, "community_name": "Worms And Insects \u0627\u0644\u062f\u064a\u062f\u0627\u0646 \u0648\u0627\u0644\u062d\u0634\u0631\u0627\u062a", "source_file": "STORY.md", "file_type": "concept", "degree": 3}, {"id": "story_zoned", "label": "Zone D Crypt \u0627\u0644\u0633\u0631\u062f\u0627\u0628", "color": {"background": "#59A14F", "border": "#59A14F", "highlight": {"background": "#ffffff", "border": "#59A14F"}}, "size": 19.0, "font": {"size": 12, "color": "#ffffff"}, "title": "Zone D Crypt \u0627\u0644\u0633\u0631\u062f\u0627\u0628", "community": 4, "community_name": "Worms And Insects \u0627\u0644\u062f\u064a\u062f\u0627\u0646 \u0648\u0627\u0644\u062d\u0634\u0631\u0627\u062a", "source_file": "STORY.md", "file_type": "concept", "degree": 3}, {"id": "story_zonee", "label": "Zone E Drain \u0627\u0644\u0645\u062c\u0627\u0631\u064a", "color": {"background": "#59A14F", "border": "#59A14F", "highlight": {"background": "#ffffff", "border": "#59A14F"}}, "size": 19.0, "font": {"size": 12, "color": "#ffffff"}, "title": "Zone E Drain \u0627\u0644\u0645\u062c\u0627\u0631\u064a", "community": 4, "community_name": "Worms And Insects \u0627\u0644\u062f\u064a\u062f\u0627\u0646 \u0648\u0627\u0644\u062d\u0634\u0631\u0627\u062a", "source_file": "STORY.md", "file_type": "concept", "degree": 3}, {"id": "tech_creatures", "label": "Worms And Insects \u0627\u0644\u062f\u064a\u062f\u0627\u0646 \u0648\u0627\u0644\u062d\u0634\u0631\u0627\u062a", "color": {"background": "#59A14F", "border": "#59A14F", "highlight": {"background": "#ffffff", "border": "#59A14F"}}, "size": 25.0, "font": {"size": 12, "color": "#ffffff"}, "title": "Worms And Insects \u0627\u0644\u062f\u064a\u062f\u0627\u0646 \u0648\u0627\u0644\u062d\u0634\u0631\u0627\u062a", "community": 4, "community_name": "Worms And Insects \u0627\u0644\u062f\u064a\u062f\u0627\u0646 \u0648\u0627\u0644\u062d\u0634\u0631\u0627\u062a", "source_file": "TECH.md", "file_type": "concept", "degree": 5}, {"id": "vision_fears", "label": "Fear Pillars \u0623\u0639\u0645\u062f\u0629 \u0627\u0644\u062e\u0648\u0641", "color": {"background": "#59A14F", "border": "#59A14F", "highlight": {"background": "#ffffff", "border": "#59A14F"}}, "size": 25.0, "font": {"size": 12, "color": "#ffffff"}, "title": "Fear Pillars \u0623\u0639\u0645\u062f\u0629 \u0627\u0644\u062e\u0648\u0641", "community": 4, "community_name": "Worms And Insects \u0627\u0644\u062f\u064a\u062f\u0627\u0646 \u0648\u0627\u0644\u062d\u0634\u0631\u0627\u062a", "source_file": "VISION.md", "file_type": "concept", "degree": 5}, {"id": "visuals_corpses", "label": "Corpses And Body Horror \u0627\u0644\u062c\u062b\u062b \u0648\u0627\u0644\u062a\u0634\u0648\u0647", "color": {"background": "#59A14F", "border": "#59A14F", "highlight": {"background": "#ffffff", "border": "#59A14F"}}, "size": 19.0, "font": {"size": 12, "color": "#ffffff"}, "title": "Corpses And Body Horror \u0627\u0644\u062c\u062b\u062b \u0648\u0627\u0644\u062a\u0634\u0648\u0647", "community": 4, "community_name": "Worms And Insects \u0627\u0644\u062f\u064a\u062f\u0627\u0646 \u0648\u0627\u0644\u062d\u0634\u0631\u0627\u062a", "source_file": "VISUALS.md", "file_type": "concept", "degree": 3}, {"id": "visuals_dark", "label": "Darkness And Single Light \u0627\u0644\u0638\u0644\u0627\u0645 \u0648\u0645\u0635\u062f\u0631 \u0627\u0644\u0636\u0648\u0621", "color": {"background": "#59A14F", "border": "#59A14F", "highlight": {"background": "#ffffff", "border": "#59A14F"}}, "size": 16.0, "font": {"size": 12, "color": "#ffffff"}, "title": "Darkness And Single Light \u0627\u0644\u0638\u0644\u0627\u0645 \u0648\u0645\u0635\u062f\u0631 \u0627\u0644\u0636\u0648\u0621", "community": 4, "community_name": "Worms And Insects \u0627\u0644\u062f\u064a\u062f\u0627\u0646 \u0648\u0627\u0644\u062d\u0634\u0631\u0627\u062a", "source_file": "VISUALS.md", "file_type": "concept", "degree": 2}, {"id": "visuals_ps1", "label": "PS1 Low Poly Style \u0623\u0633\u0644\u0648\u0628 \u0628\u0635\u0631\u064a", "color": {"background": "#59A14F", "border": "#59A14F", "highlight": {"background": "#ffffff", "border": "#59A14F"}}, "size": 16.0, "font": {"size": 12, "color": "#ffffff"}, "title": "PS1 Low Poly Style \u0623\u0633\u0644\u0648\u0628 \u0628\u0635\u0631\u064a", "community": 4, "community_name": "Worms And Insects \u0627\u0644\u062f\u064a\u062f\u0627\u0646 \u0648\u0627\u0644\u062d\u0634\u0631\u0627\u062a", "source_file": "VISUALS.md", "file_type": "concept", "degree": 2}, {"id": "visuals_shader", "label": "Olive Palette Shader \u0627\u0644\u0644\u0648\u0646 \u0627\u0644\u0632\u064a\u062a\u0648\u0646\u064a", "color": {"background": "#59A14F", "border": "#59A14F", "highlight": {"background": "#ffffff", "border": "#59A14F"}}, "size": 19.0, "font": {"size": 12, "color": "#ffffff"}, "title": "Olive Palette Shader \u0627\u0644\u0644\u0648\u0646 \u0627\u0644\u0632\u064a\u062a\u0648\u0646\u064a", "community": 4, "community_name": "Worms And Insects \u0627\u0644\u062f\u064a\u062f\u0627\u0646 \u0648\u0627\u0644\u062d\u0634\u0631\u0627\u062a", "source_file": "VISUALS.md", "file_type": "concept", "degree": 3}, {"id": "visuals_soil", "label": "Natural Soil Look \u0627\u0644\u062a\u0631\u0627\u0628 \u0627\u0644\u0637\u0628\u064a\u0639\u064a", "color": {"background": "#59A14F", "border": "#59A14F", "highlight": {"background": "#ffffff", "border": "#59A14F"}}, "size": 19.0, "font": {"size": 12, "color": "#ffffff"}, "title": "Natural Soil Look \u0627\u0644\u062a\u0631\u0627\u0628 \u0627\u0644\u0637\u0628\u064a\u0639\u064a", "community": 4, "community_name": "Worms And Insects \u0627\u0644\u062f\u064a\u062f\u0627\u0646 \u0648\u0627\u0644\u062d\u0634\u0631\u0627\u062a", "source_file": "VISUALS.md", "file_type": "concept", "degree": 3}, {"id": "story_silence", "label": "Nobody Knows The Grave Is Empty \u0644\u0627 \u0623\u062d\u062f \u064a\u0639\u0631\u0641", "color": {"background": "#EDC948", "border": "#EDC948", "highlight": {"background": "#ffffff", "border": "#EDC948"}}, "size": 22.0, "font": {"size": 12, "color": "#ffffff"}, "title": "Nobody Knows The Grave Is Empty \u0644\u0627 \u0623\u062d\u062f \u064a\u0639\u0631\u0641", "community": 5, "community_name": "Cemetery Food Source \u0627\u0644\u0645\u0642\u0628\u0631\u0629", "source_file": "STORY.md", "file_type": "concept", "degree": 4}, {"id": "story_time", "label": "Weeks Between Nights \u0627\u0644\u0632\u0645\u0646 \u0628\u064a\u0646 \u0627\u0644\u0644\u064a\u0627\u0644\u064a", "color": {"background": "#EDC948", "border": "#EDC948", "highlight": {"background": "#ffffff", "border": "#EDC948"}}, "size": 16.0, "font": {"size": 12, "color": "#ffffff"}, "title": "Weeks Between Nights \u0627\u0644\u0632\u0645\u0646 \u0628\u064a\u0646 \u0627\u0644\u0644\u064a\u0627\u0644\u064a", "community": 5, "community_name": "Cemetery Food Source \u0627\u0644\u0645\u0642\u0628\u0631\u0629", "source_file": "STORY.md", "file_type": "concept", "degree": 2}, {"id": "tech_night", "label": "Night Cycle And Save \u062f\u0648\u0631\u0629 \u0627\u0644\u0644\u064a\u0644 \u0648\u0627\u0644\u062d\u0641\u0638", "color": {"background": "#EDC948", "border": "#EDC948", "highlight": {"background": "#ffffff", "border": "#EDC948"}}, "size": 22.0, "font": {"size": 12, "color": "#ffffff"}, "title": "Night Cycle And Save \u062f\u0648\u0631\u0629 \u0627\u0644\u0644\u064a\u0644 \u0648\u0627\u0644\u062d\u0641\u0638", "community": 5, "community_name": "Cemetery Food Source \u0627\u0644\u0645\u0642\u0628\u0631\u0629", "source_file": "TECH.md", "file_type": "concept", "degree": 4}, {"id": "tech_phase5", "label": "Phase 5 Release \u0627\u0644\u0645\u0631\u062d\u0644\u0629 5", "color": {"background": "#EDC948", "border": "#EDC948", "highlight": {"background": "#ffffff", "border": "#EDC948"}}, "size": 16.0, "font": {"size": 12, "color": "#ffffff"}, "title": "Phase 5 Release \u0627\u0644\u0645\u0631\u062d\u0644\u0629 5", "community": 5, "community_name": "Cemetery Food Source \u0627\u0644\u0645\u0642\u0628\u0631\u0629", "source_file": "TECH.md", "file_type": "concept", "degree": 2}, {"id": "vision_cemetery", "label": "Cemetery Food Source \u0627\u0644\u0645\u0642\u0628\u0631\u0629", "color": {"background": "#EDC948", "border": "#EDC948", "highlight": {"background": "#ffffff", "border": "#EDC948"}}, "size": 25.0, "font": {"size": 12, "color": "#ffffff"}, "title": "Cemetery Food Source \u0627\u0644\u0645\u0642\u0628\u0631\u0629", "community": 5, "community_name": "Cemetery Food Source \u0627\u0644\u0645\u0642\u0628\u0631\u0629", "source_file": "VISION.md", "file_type": "concept", "degree": 5}, {"id": "vision_rejstreet", "label": "Rejected Single Street \u0645\u0631\u0641\u0648\u0636 \u0627\u0644\u0634\u0627\u0631\u0639", "color": {"background": "#EDC948", "border": "#EDC948", "highlight": {"background": "#ffffff", "border": "#EDC948"}}, "size": 19.0, "font": {"size": 12, "color": "#ffffff"}, "title": "Rejected Single Street \u0645\u0631\u0641\u0648\u0636 \u0627\u0644\u0634\u0627\u0631\u0639", "community": 5, "community_name": "Cemetery Food Source \u0627\u0644\u0645\u0642\u0628\u0631\u0629", "source_file": "VISION.md", "file_type": "concept", "degree": 3}];
+const RAW_EDGES = [{"from": "story_christopher", "to": "tech_keeperai", "label": "references", "title": "references [EXTRACTED]", "dashes": false, "width": 2, "color": {"opacity": 0.7}, "confidence": "EXTRACTED"}, {"from": "story_christopher", "to": "story_zonef", "label": "references", "title": "references [INFERRED]", "dashes": true, "width": 1, "color": {"opacity": 0.35}, "confidence": "INFERRED"}, {"from": "story_empty", "to": "story_rival", "label": "references", "title": "references [EXTRACTED]", "dashes": false, "width": 2, "color": {"opacity": 0.7}, "confidence": "EXTRACTED"}, {"from": "story_empty", "to": "story_zonec", "label": "references", "title": "references [EXTRACTED]", "dashes": false, "width": 2, "color": {"opacity": 0.7}, "confidence": "EXTRACTED"}, {"from": "story_empty", "to": "story_christopher", "label": "references", "title": "references [INFERRED]", "dashes": true, "width": 1, "color": {"opacity": 0.35}, "confidence": "INFERRED"}, {"from": "story_hunt", "to": "story_hunger", "label": "references", "title": "references [EXTRACTED]", "dashes": false, "width": 2, "color": {"opacity": 0.7}, "confidence": "EXTRACTED"}, {"from": "story_hunt", "to": "visuals_openings", "label": "references", "title": "references [INFERRED]", "dashes": true, "width": 1, "color": {"opacity": 0.35}, "confidence": "INFERRED"}, {"from": "story_rival", "to": "story_ending", "label": "references", "title": "references [EXTRACTED]", "dashes": false, "width": 2, "color": {"opacity": 0.7}, "confidence": "EXTRACTED"}, {"from": "story_rival", "to": "story_zonef", "label": "references", "title": "references [EXTRACTED]", "dashes": false, "width": 2, "color": {"opacity": 0.7}, "confidence": "EXTRACTED"}, {"from": "tech_phase3", "to": "tech_phase4", "label": "conceptually_related_to", "title": "conceptually_related_to [EXTRACTED]", "dashes": false, "width": 2, "color": {"opacity": 0.7}, "confidence": "EXTRACTED"}, {"from": "tech_phase3", "to": "story_empty", "label": "references", "title": "references [EXTRACTED]", "dashes": false, "width": 2, "color": {"opacity": 0.7}, "confidence": "EXTRACTED"}, {"from": "tech_phase3", "to": "tech_creatures", "label": "references", "title": "references [EXTRACTED]", "dashes": false, "width": 2, "color": {"opacity": 0.7}, "confidence": "EXTRACTED"}, {"from": "tech_phase3", "to": "visuals_audio", "label": "references", "title": "references [EXTRACTED]", "dashes": false, "width": 2, "color": {"opacity": 0.7}, "confidence": "EXTRACTED"}, {"from": "tech_phase4", "to": "tech_phase5", "label": "conceptually_related_to", "title": "conceptually_related_to [EXTRACTED]", "dashes": false, "width": 2, "color": {"opacity": 0.7}, "confidence": "EXTRACTED"}, {"from": "tech_phase4", "to": "story_christopher", "label": "references", "title": "references [EXTRACTED]", "dashes": false, "width": 2, "color": {"opacity": 0.7}, "confidence": "EXTRACTED"}, {"from": "tech_phase4", "to": "story_ending", "label": "references", "title": "references [EXTRACTED]", "dashes": false, "width": 2, "color": {"opacity": 0.7}, "confidence": "EXTRACTED"}, {"from": "tech_phase4", "to": "story_hunt", "label": "references", "title": "references [EXTRACTED]", "dashes": false, "width": 2, "color": {"opacity": 0.7}, "confidence": "EXTRACTED"}, {"from": "vision_open", "to": "story_hunt", "label": "conceptually_related_to", "title": "conceptually_related_to [EXTRACTED]", "dashes": false, "width": 2, "color": {"opacity": 0.7}, "confidence": "EXTRACTED"}, {"from": "vision_open", "to": "tech_web", "label": "conceptually_related_to", "title": "conceptually_related_to [EXTRACTED]", "dashes": false, "width": 2, "color": {"opacity": 0.7}, "confidence": "EXTRACTED"}, {"from": "vision_open", "to": "story_empty", "label": "references", "title": "references [EXTRACTED]", "dashes": false, "width": 2, "color": {"opacity": 0.7}, "confidence": "EXTRACTED"}, {"from": "vision_rejstory", "to": "story_empty", "label": "rationale_for", "title": "rationale_for [INFERRED]", "dashes": true, "width": 1, "color": {"opacity": 0.35}, "confidence": "INFERRED"}, {"from": "visuals_audio", "to": "visuals_surface", "label": "conceptually_related_to", "title": "conceptually_related_to [EXTRACTED]", "dashes": false, "width": 2, "color": {"opacity": 0.7}, "confidence": "EXTRACTED"}, {"from": "visuals_openings", "to": "visuals_surface", "label": "references", "title": "references [EXTRACTED]", "dashes": false, "width": 2, "color": {"opacity": 0.7}, "confidence": "EXTRACTED"}, {"from": "story_chapter1", "to": "story_empty", "label": "references", "title": "references [EXTRACTED]", "dashes": false, "width": 2, "color": {"opacity": 0.7}, "confidence": "EXTRACTED"}, {"from": "story_chapter1", "to": "story_keeper", "label": "references", "title": "references [EXTRACTED]", "dashes": false, "width": 2, "color": {"opacity": 0.7}, "confidence": "EXTRACTED"}, {"from": "story_chapter1", "to": "story_zonea", "label": "references", "title": "references [EXTRACTED]", "dashes": false, "width": 2, "color": {"opacity": 0.7}, "confidence": "EXTRACTED"}, {"from": "story_chapter1", "to": "story_zoneb", "label": "references", "title": "references [EXTRACTED]", "dashes": false, "width": 2, "color": {"opacity": 0.7}, "confidence": "EXTRACTED"}, {"from": "story_chapter1", "to": "tech_digging", "label": "references", "title": "references [EXTRACTED]", "dashes": false, "width": 2, "color": {"opacity": 0.7}, "confidence": "EXTRACTED"}, {"from": "story_decay", "to": "tech_grave", "label": "conceptually_related_to", "title": "conceptually_related_to [EXTRACTED]", "dashes": false, "width": 2, "color": {"opacity": 0.7}, "confidence": "EXTRACTED"}, {"from": "story_decay", "to": "visuals_corpses", "label": "conceptually_related_to", "title": "conceptually_related_to [EXTRACTED]", "dashes": false, "width": 2, "color": {"opacity": 0.7}, "confidence": "EXTRACTED"}, {"from": "story_exposure", "to": "story_keeper", "label": "references", "title": "references [EXTRACTED]", "dashes": false, "width": 2, "color": {"opacity": 0.7}, "confidence": "EXTRACTED"}, {"from": "story_exposure", "to": "tech_noise", "label": "references", "title": "references [EXTRACTED]", "dashes": false, "width": 2, "color": {"opacity": 0.7}, "confidence": "EXTRACTED"}, {"from": "story_grief", "to": "story_decay", "label": "references", "title": "references [INFERRED]", "dashes": true, "width": 1, "color": {"opacity": 0.35}, "confidence": "INFERRED"}, {"from": "story_grief", "to": "story_keeper", "label": "references", "title": "references [INFERRED]", "dashes": true, "width": 1, "color": {"opacity": 0.35}, "confidence": "INFERRED"}, {"from": "story_keeper", "to": "story_zoneb", "label": "references", "title": "references [EXTRACTED]", "dashes": false, "width": 2, "color": {"opacity": 0.7}, "confidence": "EXTRACTED"}, {"from": "story_keeper", "to": "tech_keeperai", "label": "references", "title": "references [EXTRACTED]", "dashes": false, "width": 2, "color": {"opacity": 0.7}, "confidence": "EXTRACTED"}, {"from": "story_loop", "to": "story_decay", "label": "references", "title": "references [EXTRACTED]", "dashes": false, "width": 2, "color": {"opacity": 0.7}, "confidence": "EXTRACTED"}, {"from": "story_loop", "to": "story_grief", "label": "references", "title": "references [EXTRACTED]", "dashes": false, "width": 2, "color": {"opacity": 0.7}, "confidence": "EXTRACTED"}, {"from": "story_loop", "to": "story_hunger", "label": "references", "title": "references [EXTRACTED]", "dashes": false, "width": 2, "color": {"opacity": 0.7}, "confidence": "EXTRACTED"}, {"from": "story_loop", "to": "story_zonea", "label": "references", "title": "references [EXTRACTED]", "dashes": false, "width": 2, "color": {"opacity": 0.7}, "confidence": "EXTRACTED"}, {"from": "story_loop", "to": "tech_digging", "label": "references", "title": "references [EXTRACTED]", "dashes": false, "width": 2, "color": {"opacity": 0.7}, "confidence": "EXTRACTED"}, {"from": "story_loop", "to": "visuals_audio", "label": "references", "title": "references [EXTRACTED]", "dashes": false, "width": 2, "color": {"opacity": 0.7}, "confidence": "EXTRACTED"}, {"from": "story_zonea", "to": "story_zoneb", "label": "conceptually_related_to", "title": "conceptually_related_to [EXTRACTED]", "dashes": false, "width": 2, "color": {"opacity": 0.7}, "confidence": "EXTRACTED"}, {"from": "story_zoneb", "to": "story_zonec", "label": "conceptually_related_to", "title": "conceptually_related_to [EXTRACTED]", "dashes": false, "width": 2, "color": {"opacity": 0.7}, "confidence": "EXTRACTED"}, {"from": "tech_noise", "to": "story_zoneb", "label": "conceptually_related_to", "title": "conceptually_related_to [INFERRED]", "dashes": true, "width": 1, "color": {"opacity": 0.35}, "confidence": "INFERRED"}, {"from": "tech_phase1", "to": "tech_phase2", "label": "conceptually_related_to", "title": "conceptually_related_to [EXTRACTED]", "dashes": false, "width": 2, "color": {"opacity": 0.7}, "confidence": "EXTRACTED"}, {"from": "tech_phase1", "to": "story_zonea", "label": "references", "title": "references [EXTRACTED]", "dashes": false, "width": 2, "color": {"opacity": 0.7}, "confidence": "EXTRACTED"}, {"from": "tech_phase1", "to": "tech_grave", "label": "references", "title": "references [EXTRACTED]", "dashes": false, "width": 2, "color": {"opacity": 0.7}, "confidence": "EXTRACTED"}, {"from": "tech_phase1", "to": "tech_stages", "label": "references", "title": "references [EXTRACTED]", "dashes": false, "width": 2, "color": {"opacity": 0.7}, "confidence": "EXTRACTED"}, {"from": "tech_phase1", "to": "tech_touch", "label": "references", "title": "references [EXTRACTED]", "dashes": false, "width": 2, "color": {"opacity": 0.7}, "confidence": "EXTRACTED"}, {"from": "tech_phase1", "to": "visuals_shader", "label": "references", "title": "references [EXTRACTED]", "dashes": false, "width": 2, "color": {"opacity": 0.7}, "confidence": "EXTRACTED"}, {"from": "tech_phase2", "to": "tech_phase3", "label": "conceptually_related_to", "title": "conceptually_related_to [EXTRACTED]", "dashes": false, "width": 2, "color": {"opacity": 0.7}, "confidence": "EXTRACTED"}, {"from": "tech_phase2", "to": "story_exposure", "label": "references", "title": "references [EXTRACTED]", "dashes": false, "width": 2, "color": {"opacity": 0.7}, "confidence": "EXTRACTED"}, {"from": "tech_phase2", "to": "story_hunger", "label": "references", "title": "references [EXTRACTED]", "dashes": false, "width": 2, "color": {"opacity": 0.7}, "confidence": "EXTRACTED"}, {"from": "tech_phase2", "to": "story_keeper", "label": "references", "title": "references [EXTRACTED]", "dashes": false, "width": 2, "color": {"opacity": 0.7}, "confidence": "EXTRACTED"}, {"from": "tech_phase2", "to": "tech_night", "label": "references", "title": "references [EXTRACTED]", "dashes": false, "width": 2, "color": {"opacity": 0.7}, "confidence": "EXTRACTED"}, {"from": "tech_constraints", "to": "tech_godot", "label": "rationale_for", "title": "rationale_for [EXTRACTED]", "dashes": false, "width": 2, "color": {"opacity": 0.7}, "confidence": "EXTRACTED"}, {"from": "tech_constraints", "to": "tech_mcp", "label": "rationale_for", "title": "rationale_for [EXTRACTED]", "dashes": false, "width": 2, "color": {"opacity": 0.7}, "confidence": "EXTRACTED"}, {"from": "tech_constraints", "to": "tech_touch", "label": "rationale_for", "title": "rationale_for [EXTRACTED]", "dashes": false, "width": 2, "color": {"opacity": 0.7}, "confidence": "EXTRACTED"}, {"from": "tech_constraints", "to": "tech_web", "label": "rationale_for", "title": "rationale_for [EXTRACTED]", "dashes": false, "width": 2, "color": {"opacity": 0.7}, "confidence": "EXTRACTED"}, {"from": "tech_constraints", "to": "tech_modular", "label": "rationale_for", "title": "rationale_for [INFERRED]", "dashes": true, "width": 1, "color": {"opacity": 0.35}, "confidence": "INFERRED"}, {"from": "tech_digging", "to": "tech_modular", "label": "references", "title": "references [EXTRACTED]", "dashes": false, "width": 2, "color": {"opacity": 0.7}, "confidence": "EXTRACTED"}, {"from": "tech_digging", "to": "tech_noise", "label": "references", "title": "references [EXTRACTED]", "dashes": false, "width": 2, "color": {"opacity": 0.7}, "confidence": "EXTRACTED"}, {"from": "tech_digging", "to": "tech_stages", "label": "references", "title": "references [EXTRACTED]", "dashes": false, "width": 2, "color": {"opacity": 0.7}, "confidence": "EXTRACTED"}, {"from": "tech_touch", "to": "tech_digging", "label": "references", "title": "references [EXTRACTED]", "dashes": false, "width": 2, "color": {"opacity": 0.7}, "confidence": "EXTRACTED"}, {"from": "vision_excluded", "to": "tech_digging", "label": "references", "title": "references [EXTRACTED]", "dashes": false, "width": 2, "color": {"opacity": 0.7}, "confidence": "EXTRACTED"}, {"from": "vision_explore", "to": "vision_rejstreet", "label": "conceptually_related_to", "title": "conceptually_related_to [EXTRACTED]", "dashes": false, "width": 2, "color": {"opacity": 0.7}, "confidence": "EXTRACTED"}, {"from": "vision_explore", "to": "story_empty", "label": "conceptually_related_to", "title": "conceptually_related_to [INFERRED]", "dashes": true, "width": 1, "color": {"opacity": 0.35}, "confidence": "INFERRED"}, {"from": "vision_game", "to": "vision_inspo", "label": "cites", "title": "cites [EXTRACTED]", "dashes": false, "width": 2, "color": {"opacity": 0.7}, "confidence": "EXTRACTED"}, {"from": "vision_game", "to": "tech_constraints", "label": "conceptually_related_to", "title": "conceptually_related_to [EXTRACTED]", "dashes": false, "width": 2, "color": {"opacity": 0.7}, "confidence": "EXTRACTED"}, {"from": "vision_game", "to": "visuals_soil", "label": "conceptually_related_to", "title": "conceptually_related_to [EXTRACTED]", "dashes": false, "width": 2, "color": {"opacity": 0.7}, "confidence": "EXTRACTED"}, {"from": "vision_game", "to": "vision_explore", "label": "references", "title": "references [EXTRACTED]", "dashes": false, "width": 2, "color": {"opacity": 0.7}, "confidence": "EXTRACTED"}, {"from": "vision_game", "to": "vision_player", "label": "references", "title": "references [EXTRACTED]", "dashes": false, "width": 2, "color": {"opacity": 0.7}, "confidence": "EXTRACTED"}, {"from": "vision_game", "to": "vision_scope", "label": "references", "title": "references [EXTRACTED]", "dashes": false, "width": 2, "color": {"opacity": 0.7}, "confidence": "EXTRACTED"}, {"from": "vision_prebuilt", "to": "tech_digging", "label": "references", "title": "references [EXTRACTED]", "dashes": false, "width": 2, "color": {"opacity": 0.7}, "confidence": "EXTRACTED"}, {"from": "vision_scope", "to": "vision_cemetery", "label": "references", "title": "references [EXTRACTED]", "dashes": false, "width": 2, "color": {"opacity": 0.7}, "confidence": "EXTRACTED"}, {"from": "vision_scope", "to": "vision_excluded", "label": "references", "title": "references [EXTRACTED]", "dashes": false, "width": 2, "color": {"opacity": 0.7}, "confidence": "EXTRACTED"}, {"from": "vision_scope", "to": "vision_prebuilt", "label": "references", "title": "references [EXTRACTED]", "dashes": false, "width": 2, "color": {"opacity": 0.7}, "confidence": "EXTRACTED"}, {"from": "vision_scope", "to": "visuals_openings", "label": "references", "title": "references [EXTRACTED]", "dashes": false, "width": 2, "color": {"opacity": 0.7}, "confidence": "EXTRACTED"}, {"from": "story_monologue", "to": "tech_data", "label": "references", "title": "references [EXTRACTED]", "dashes": false, "width": 2, "color": {"opacity": 0.7}, "confidence": "EXTRACTED"}, {"from": "story_monologue", "to": "vision_hidden", "label": "references", "title": "references [EXTRACTED]", "dashes": false, "width": 2, "color": {"opacity": 0.7}, "confidence": "EXTRACTED"}, {"from": "story_monologue", "to": "visuals_original", "label": "references", "title": "references [EXTRACTED]", "dashes": false, "width": 2, "color": {"opacity": 0.7}, "confidence": "EXTRACTED"}, {"from": "tech_systems", "to": "story_exposure", "label": "references", "title": "references [EXTRACTED]", "dashes": false, "width": 2, "color": {"opacity": 0.7}, "confidence": "EXTRACTED"}, {"from": "tech_systems", "to": "story_hunger", "label": "references", "title": "references [EXTRACTED]", "dashes": false, "width": 2, "color": {"opacity": 0.7}, "confidence": "EXTRACTED"}, {"from": "tech_systems", "to": "story_monologue", "label": "references", "title": "references [EXTRACTED]", "dashes": false, "width": 2, "color": {"opacity": 0.7}, "confidence": "EXTRACTED"}, {"from": "tech_systems", "to": "tech_creatures", "label": "references", "title": "references [EXTRACTED]", "dashes": false, "width": 2, "color": {"opacity": 0.7}, "confidence": "EXTRACTED"}, {"from": "tech_systems", "to": "tech_data", "label": "references", "title": "references [EXTRACTED]", "dashes": false, "width": 2, "color": {"opacity": 0.7}, "confidence": "EXTRACTED"}, {"from": "tech_systems", "to": "tech_digging", "label": "references", "title": "references [EXTRACTED]", "dashes": false, "width": 2, "color": {"opacity": 0.7}, "confidence": "EXTRACTED"}, {"from": "tech_systems", "to": "tech_grave", "label": "references", "title": "references [EXTRACTED]", "dashes": false, "width": 2, "color": {"opacity": 0.7}, "confidence": "EXTRACTED"}, {"from": "tech_systems", "to": "tech_keeperai", "label": "references", "title": "references [EXTRACTED]", "dashes": false, "width": 2, "color": {"opacity": 0.7}, "confidence": "EXTRACTED"}, {"from": "tech_systems", "to": "tech_night", "label": "references", "title": "references [EXTRACTED]", "dashes": false, "width": 2, "color": {"opacity": 0.7}, "confidence": "EXTRACTED"}, {"from": "tech_systems", "to": "visuals_audio", "label": "references", "title": "references [EXTRACTED]", "dashes": false, "width": 2, "color": {"opacity": 0.7}, "confidence": "EXTRACTED"}, {"from": "vision_english", "to": "story_monologue", "label": "references", "title": "references [EXTRACTED]", "dashes": false, "width": 2, "color": {"opacity": 0.7}, "confidence": "EXTRACTED"}, {"from": "vision_player", "to": "story_exposure", "label": "references", "title": "references [EXTRACTED]", "dashes": false, "width": 2, "color": {"opacity": 0.7}, "confidence": "EXTRACTED"}, {"from": "vision_player", "to": "story_hunger", "label": "references", "title": "references [EXTRACTED]", "dashes": false, "width": 2, "color": {"opacity": 0.7}, "confidence": "EXTRACTED"}, {"from": "vision_player", "to": "vision_fears", "label": "references", "title": "references [EXTRACTED]", "dashes": false, "width": 2, "color": {"opacity": 0.7}, "confidence": "EXTRACTED"}, {"from": "vision_player", "to": "vision_hidden", "label": "references", "title": "references [EXTRACTED]", "dashes": false, "width": 2, "color": {"opacity": 0.7}, "confidence": "EXTRACTED"}, {"from": "visuals_original", "to": "vision_inspo", "label": "cites", "title": "cites [EXTRACTED]", "dashes": false, "width": 2, "color": {"opacity": 0.7}, "confidence": "EXTRACTED"}, {"from": "visuals_refs", "to": "vision_inspo", "label": "cites", "title": "cites [EXTRACTED]", "dashes": false, "width": 2, "color": {"opacity": 0.7}, "confidence": "EXTRACTED"}, {"from": "visuals_refs", "to": "vision_hidden", "label": "references", "title": "references [EXTRACTED]", "dashes": false, "width": 2, "color": {"opacity": 0.7}, "confidence": "EXTRACTED"}, {"from": "visuals_refs", "to": "visuals_tunnelref", "label": "references", "title": "references [EXTRACTED]", "dashes": false, "width": 2, "color": {"opacity": 0.7}, "confidence": "EXTRACTED"}, {"from": "visuals_tunnelref", "to": "tech_digging", "label": "rationale_for", "title": "rationale_for [EXTRACTED]", "dashes": false, "width": 2, "color": {"opacity": 0.7}, "confidence": "EXTRACTED"}, {"from": "story_zonec", "to": "story_zoned", "label": "conceptually_related_to", "title": "conceptually_related_to [EXTRACTED]", "dashes": false, "width": 2, "color": {"opacity": 0.7}, "confidence": "EXTRACTED"}, {"from": "story_zoned", "to": "story_zonee", "label": "conceptually_related_to", "title": "conceptually_related_to [EXTRACTED]", "dashes": false, "width": 2, "color": {"opacity": 0.7}, "confidence": "EXTRACTED"}, {"from": "story_zonee", "to": "story_zonef", "label": "conceptually_related_to", "title": "conceptually_related_to [EXTRACTED]", "dashes": false, "width": 2, "color": {"opacity": 0.7}, "confidence": "EXTRACTED"}, {"from": "story_zonee", "to": "tech_creatures", "label": "references", "title": "references [EXTRACTED]", "dashes": false, "width": 2, "color": {"opacity": 0.7}, "confidence": "EXTRACTED"}, {"from": "vision_fears", "to": "tech_creatures", "label": "conceptually_related_to", "title": "conceptually_related_to [EXTRACTED]", "dashes": false, "width": 2, "color": {"opacity": 0.7}, "confidence": "EXTRACTED"}, {"from": "vision_fears", "to": "visuals_corpses", "label": "conceptually_related_to", "title": "conceptually_related_to [EXTRACTED]", "dashes": false, "width": 2, "color": {"opacity": 0.7}, "confidence": "EXTRACTED"}, {"from": "vision_fears", "to": "visuals_dark", "label": "conceptually_related_to", "title": "conceptually_related_to [EXTRACTED]", "dashes": false, "width": 2, "color": {"opacity": 0.7}, "confidence": "EXTRACTED"}, {"from": "vision_fears", "to": "story_zoned", "label": "conceptually_related_to", "title": "conceptually_related_to [INFERRED]", "dashes": true, "width": 1, "color": {"opacity": 0.35}, "confidence": "INFERRED"}, {"from": "visuals_dark", "to": "visuals_shader", "label": "conceptually_related_to", "title": "conceptually_related_to [INFERRED]", "dashes": true, "width": 1, "color": {"opacity": 0.35}, "confidence": "INFERRED"}, {"from": "visuals_ps1", "to": "visuals_shader", "label": "conceptually_related_to", "title": "conceptually_related_to [EXTRACTED]", "dashes": false, "width": 2, "color": {"opacity": 0.7}, "confidence": "EXTRACTED"}, {"from": "visuals_soil", "to": "visuals_ps1", "label": "conceptually_related_to", "title": "conceptually_related_to [EXTRACTED]", "dashes": false, "width": 2, "color": {"opacity": 0.7}, "confidence": "EXTRACTED"}, {"from": "visuals_soil", "to": "tech_creatures", "label": "references", "title": "references [EXTRACTED]", "dashes": false, "width": 2, "color": {"opacity": 0.7}, "confidence": "EXTRACTED"}, {"from": "story_silence", "to": "vision_cemetery", "label": "rationale_for", "title": "rationale_for [EXTRACTED]", "dashes": false, "width": 2, "color": {"opacity": 0.7}, "confidence": "EXTRACTED"}, {"from": "story_silence", "to": "story_exposure", "label": "references", "title": "references [EXTRACTED]", "dashes": false, "width": 2, "color": {"opacity": 0.7}, "confidence": "EXTRACTED"}, {"from": "story_silence", "to": "vision_rejstreet", "label": "references", "title": "references [EXTRACTED]", "dashes": false, "width": 2, "color": {"opacity": 0.7}, "confidence": "EXTRACTED"}, {"from": "story_time", "to": "tech_night", "label": "conceptually_related_to", "title": "conceptually_related_to [EXTRACTED]", "dashes": false, "width": 2, "color": {"opacity": 0.7}, "confidence": "EXTRACTED"}, {"from": "story_time", "to": "story_silence", "label": "rationale_for", "title": "rationale_for [EXTRACTED]", "dashes": false, "width": 2, "color": {"opacity": 0.7}, "confidence": "EXTRACTED"}, {"from": "tech_phase5", "to": "tech_night", "label": "references", "title": "references [EXTRACTED]", "dashes": false, "width": 2, "color": {"opacity": 0.7}, "confidence": "EXTRACTED"}, {"from": "vision_cemetery", "to": "visuals_corpses", "label": "references", "title": "references [EXTRACTED]", "dashes": false, "width": 2, "color": {"opacity": 0.7}, "confidence": "EXTRACTED"}, {"from": "vision_cemetery", "to": "tech_grave", "label": "references", "title": "references [INFERRED]", "dashes": true, "width": 1, "color": {"opacity": 0.35}, "confidence": "INFERRED"}, {"from": "vision_rejstreet", "to": "vision_cemetery", "label": "rationale_for", "title": "rationale_for [EXTRACTED]", "dashes": false, "width": 2, "color": {"opacity": 0.7}, "confidence": "EXTRACTED"}];
+const LEGEND = [{"cid": 0, "color": "#4E79A7", "label": "Already Empty Coffins \u0627\u0644\u062a\u0648\u0627\u0628\u064a\u062a \u0627\u0644\u0641\u0627\u0631\u063a\u0629", "count": 16}, {"cid": 1, "color": "#F28E2B", "label": "Exposure \u0627\u0644\u0627\u0646\u0643\u0634\u0627\u0641", "count": 13}, {"cid": 2, "color": "#E15759", "label": "Digging System \u0646\u0638\u0627\u0645 \u0627\u0644\u062d\u0641\u0631", "count": 11}, {"cid": 3, "color": "#76B7B2", "label": "Core Systems \u0627\u0644\u0623\u0646\u0638\u0645\u0629", "count": 10}, {"cid": 4, "color": "#59A14F", "label": "Worms And Insects \u0627\u0644\u062f\u064a\u062f\u0627\u0646 \u0648\u0627\u0644\u062d\u0634\u0631\u0627\u062a", "count": 10}, {"cid": 5, "color": "#EDC948", "label": "Cemetery Food Source \u0627\u0644\u0645\u0642\u0628\u0631\u0629", "count": 6}];
+
+// HTML-escape helper — prevents XSS when injecting graph data into innerHTML
+function esc(s) {
+  return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');
+}
+
+// Build vis datasets
+const nodesDS = new vis.DataSet(RAW_NODES.map((n, i) => ({
+  id: n.id, label: n.label, color: n.color, size: n.size,
+  font: n.font, title: n.title,
+  // Fermat/golden-angle spiral seed positions (#3699): spreading nodes out
+  // before physics runs keeps avoidOverlap from computing near-zero-distance
+  // repulsion that blows the BarnesHut recursion into a stack overflow on large
+  // graphs. `i` is the map index — physics still settles small graphs identically.
+  x: 30 * Math.sqrt(i) * Math.cos(i * 2.4),
+  y: 30 * Math.sqrt(i) * Math.sin(i * 2.4),
+  community: n.community, community_name: n.community_name,
+  source_file: n.source_file, file_type: n.file_type, degree: n.degree,
+  member_count: n.member_count,
+})));
+
+const edgesDS = new vis.DataSet(RAW_EDGES.map((e, i) => ({
+  id: i, from: e.from, to: e.to,
+  label: '',
+  title: e.title,
+  dashes: e.dashes,
+  width: e.width,
+  color: e.color,
+  arrows: { to: { enabled: true, scaleFactor: 0.5 } },
+})));
+
+const container = document.getElementById('graph');
+const network = new vis.Network(container, { nodes: nodesDS, edges: edgesDS }, {
+  physics: {
+    enabled: true,
+    solver: 'forceAtlas2Based',
+    forceAtlas2Based: {
+      gravitationalConstant: -60,
+      centralGravity: 0.005,
+      springLength: 120,
+      springConstant: 0.08,
+      damping: 0.4,
+      avoidOverlap: 0.8,
+    },
+    stabilization: { iterations: 200, fit: true },
+  },
+  interaction: {
+    hover: true,
+    tooltipDelay: 100,
+    hideEdgesOnDrag: true,
+    navigationButtons: false,
+    keyboard: false,
+  },
+  nodes: { shape: 'dot', borderWidth: 1.5 },
+  edges: { smooth: { type: 'continuous', roundness: 0.2 }, selectionWidth: 3 },
+});
+
+// Theme toggle (#3894): Light / Dark / System, persisted in localStorage.
+const THEME_KEY = 'graphify-theme';
+const themeMQ = window.matchMedia ? window.matchMedia('(prefers-color-scheme: light)') : null;
+let themeLabelColor = '#ffffff';  // matches the per-node font color set in Python
+function themePref() {
+  let p = null;
+  try { p = localStorage.getItem(THEME_KEY); } catch (e) {}
+  return (p === 'light' || p === 'dark' || p === 'system') ? p : null;
+}
+function applyTheme(pref) {
+  const t = pref === 'light' ? 'light' : (pref === 'system' && themeMQ && themeMQ.matches) ? 'light' : 'dark';
+  const root = document.documentElement;
+  if (!root) return;
+  root.setAttribute('data-theme', t);
+  document.querySelectorAll('[data-theme-choice]').forEach(b => {
+    b.setAttribute('aria-pressed', String(b.dataset.themeChoice === (pref || 'dark')));
+  });
+  const labelColor = getComputedStyle(root).getPropertyValue('--node-label').trim();
+  if (labelColor && labelColor !== themeLabelColor) {
+    themeLabelColor = labelColor;
+    nodesDS.update(nodesDS.get().map(n => ({ id: n.id, font: Object.assign({}, n.font, { color: labelColor }) })));
+  }
+}
+document.querySelectorAll('[data-theme-choice]').forEach(b => {
+  b.addEventListener('click', () => {
+    const pref = b.dataset.themeChoice;
+    try { localStorage.setItem(THEME_KEY, pref); } catch (e) {}
+    applyTheme(pref);
+  });
+});
+if (themeMQ) {
+  const onSchemeChange = () => { if (themePref() === 'system') applyTheme('system'); };
+  if (themeMQ.addEventListener) themeMQ.addEventListener('change', onSchemeChange);
+  else if (themeMQ.addListener) themeMQ.addListener(onSchemeChange);
+}
+applyTheme(themePref());
+
+network.once('stabilizationIterationsDone', () => {
+  network.setOptions({ physics: { enabled: false } });
+});
+
+function showInfo(nodeId) {
+  const n = nodesDS.get(nodeId);
+  if (!n) return;
+  const neighborIds = network.getConnectedNodes(nodeId);
+  const neighborItems = neighborIds.map(nid => {
+    const nb = nodesDS.get(nid);
+    const color = nb ? nb.color.background : '#555';
+    return `<span class="neighbor-link" style="border-left-color:${esc(color)}" data-nid="${esc(nid)}">${esc(nb ? nb.label : nid)}</span>`;
+  }).join('');
+  const isMetaNode = !n.file_type && !n.source_file;
+  let html = `<div class="field"><b>${esc(n.label)}</b></div>`;
+  if (!isMetaNode) {
+    html += `<div class="field">Type: ${esc(n.file_type || 'unknown')}</div>`;
+  }
+  html += `<div class="field">Community: ${esc(n.community_name || '')}</div>`;
+  if (!isMetaNode) {
+    html += `<div class="field">Source: ${esc(n.source_file || '-')}</div>`;
+  } else if (n.member_count !== undefined && n.member_count !== null) {
+    html += `<div class="field">Members: ${esc(n.member_count)}</div>`;
+  }
+  html += `<div class="field">Degree: ${n.degree}</div>`;
+  if (neighborIds.length) {
+    html += `<div class="field" style="margin-top:8px;color:var(--text-2);font-size:11px">Neighbors (${neighborIds.length})</div><div id="neighbors-list">${neighborItems}</div>`;
+  }
+  document.getElementById('info-content').innerHTML = html;
+}
+
+function focusNode(nodeId) {
+  network.focus(nodeId, { scale: 1.4, animation: true });
+  network.selectNodes([nodeId]);
+  showInfo(nodeId);
+}
+
+// Neighbor links use a data attribute + one delegated listener rather than an
+// inline onclick. A node id/label sourced from a document or a scraped URL
+// (graphify add) can contain a double-quote; dropping the stringified id
+// unescaped into a quoted onclick both broke every link and allowed a hostile
+// source to inject an event handler into the local report (stored XSS, #1838).
+// esc() on data-nid keeps the value inside the attribute; the listener reads it
+// back verbatim. Bound to document so it survives the innerHTML rebuild that
+// recreates #neighbors-list on each showInfo().
+document.addEventListener('click', e => {
+  const el = e.target.closest('.neighbor-link');
+  if (el && el.dataset.nid !== undefined) focusNode(el.dataset.nid);
+});
+
+// Sidebar tooltips reuse vis-network's .vis-tooltip style and 100ms tooltipDelay.
+// Names get one only when CSS ellipsis truncates them (the full text is still in
+// the DOM); counts always get one, to say what the number is. Text is set with
+// textContent only (labels are untrusted). Delegated on document so rows rebuilt
+// later (search results, showInfo()) are covered.
+const sidebarTip = document.createElement('div');
+sidebarTip.className = 'vis-tooltip';
+sidebarTip.style.cssText = 'white-space: normal; max-width: 360px; overflow-wrap: break-word;';
+document.body.appendChild(sidebarTip);
+let sidebarTipTimer = null;
+let sidebarTipEl = null;    // element whose text the tooltip shows
+let sidebarTipZone = null;  // element the pointer must leave to hide it
+function hideSidebarTip() {
+  clearTimeout(sidebarTipTimer);
+  sidebarTip.style.visibility = 'hidden';
+  sidebarTip.textContent = '';
+  sidebarTipEl = sidebarTipZone = null;
+}
+document.addEventListener('mouseover', e => {
+  const zone = e.target.closest && e.target.closest('.legend-count, .legend-item, .search-item, .neighbor-link');
+  // Anywhere on a legend row except its count (dot, checkbox, gaps, padding)
+  // stands for the row's name, so moving within the row never re-triggers it.
+  const el = zone && zone.classList.contains('legend-item') ? zone.querySelector('.legend-label') : zone;
+  if (!el || el === sidebarTipEl) return;
+  hideSidebarTip();
+  const isCount = el.classList.contains('legend-count');
+  if (!isCount && el.scrollWidth <= el.clientWidth) return;
+  const text = isCount ? `${el.textContent} ${el.textContent === '1' ? 'node' : 'nodes'}` : el.textContent;
+  sidebarTipEl = el;
+  sidebarTipZone = zone;
+  const x = e.clientX, y = e.clientY;
+  sidebarTipTimer = setTimeout(() => {
+    sidebarTip.textContent = text;
+    sidebarTip.style.left = sidebarTip.style.top = '0px';  // measure at full max-width
+    sidebarTip.style.visibility = 'visible';
+    const w = sidebarTip.offsetWidth, h = sidebarTip.offsetHeight;
+    sidebarTip.style.left = Math.max(4, Math.min(x + 12, window.innerWidth - w - 4)) + 'px';
+    sidebarTip.style.top = (y + 16 + h > window.innerHeight ? Math.max(4, y - h - 8) : y + 16) + 'px';
+  }, 100);
+});
+document.addEventListener('mouseout', e => {
+  if (sidebarTipZone && !sidebarTipZone.contains(e.relatedTarget)) hideSidebarTip();
+});
+// A click rebuilds or hides the row (showInfo(), search pick) without a mouseout.
+document.addEventListener('mousedown', hideSidebarTip);
+
+// Track hovered node — hover detection is more reliable than click params
+let hoveredNodeId = null;
+network.on('hoverNode', params => {
+  hoveredNodeId = params.node;
+  container.style.cursor = 'pointer';
+});
+network.on('blurNode', () => {
+  hoveredNodeId = null;
+  container.style.cursor = 'default';
+});
+container.addEventListener('click', () => {
+  if (hoveredNodeId !== null) {
+    showInfo(hoveredNodeId);
+    network.selectNodes([hoveredNodeId]);
+  }
+});
+network.on('click', params => {
+  if (params.nodes.length > 0) {
+    showInfo(params.nodes[0]);
+  } else if (hoveredNodeId === null) {
+    document.getElementById('info-content').innerHTML = '<span class="empty">Click a node to inspect it</span>';
+  }
+});
+
+const searchInput = document.getElementById('search');
+const searchResults = document.getElementById('search-results');
+searchInput.addEventListener('input', () => {
+  const q = searchInput.value.toLowerCase().trim();
+  searchResults.innerHTML = '';
+  if (!q) { searchResults.style.display = 'none'; return; }
+  const matches = RAW_NODES.filter(n => n.label.toLowerCase().includes(q)).slice(0, 20);
+  if (!matches.length) { searchResults.style.display = 'none'; return; }
+  searchResults.style.display = 'block';
+  matches.forEach(n => {
+    const el = document.createElement('div');
+    el.className = 'search-item';
+    el.textContent = n.label;
+    el.style.borderLeft = `3px solid ${n.color.background}`;
+    el.style.paddingLeft = '8px';
+    el.onclick = () => {
+      network.focus(n.id, { scale: 1.5, animation: true });
+      network.selectNodes([n.id]);
+      showInfo(n.id);
+      searchResults.style.display = 'none';
+      searchInput.value = '';
+    };
+    searchResults.appendChild(el);
+  });
+});
+document.addEventListener('click', e => {
+  if (!searchResults.contains(e.target) && e.target !== searchInput)
+    searchResults.style.display = 'none';
+});
+
+const hiddenCommunities = new Set();
+
+const selectAllCb = document.getElementById('select-all-cb');
+
+function updateSelectAllState() {
+  syncLegendGroups();
+  const total = LEGEND.length;
+  const hidden = hiddenCommunities.size;
+  selectAllCb.checked = hidden === 0;
+  selectAllCb.indeterminate = hidden > 0 && hidden < total;
+}
+
+function toggleAllCommunities(hide, scope = document) {
+  const selected = new Set();
+  scope.querySelectorAll('.legend-item').forEach(item => {
+    selected.add(item.dataset.community);
+    hide ? item.classList.add('dimmed') : item.classList.remove('dimmed');
+  });
+  scope.querySelectorAll('.legend-cb').forEach(cb => {
+    cb.checked = !hide;
+  });
+  LEGEND.forEach(c => {
+    if (!selected.has(String(c.cid))) return;
+    if (hide) hiddenCommunities.add(c.cid); else hiddenCommunities.delete(c.cid);
+  });
+  const updates = RAW_NODES
+    .filter(n => scope === document || selected.has(String(n.community)))
+    .map(n => ({ id: n.id, hidden: hide }));
+  nodesDS.update(updates);
+  updateSelectAllState();
+}
+
+const legendEl = document.getElementById('legend');
+LEGEND.forEach(c => {
+  const item = document.createElement('div');
+  item.className = 'legend-item';
+  item.dataset.community = String(c.cid);
+  const cb = document.createElement('input');
+  cb.type = 'checkbox';
+  cb.className = 'legend-cb';
+  cb.checked = true;
+  cb.addEventListener('change', (e) => {
+    e.stopPropagation();
+    if (cb.checked) {
+      hiddenCommunities.delete(c.cid);
+      item.classList.remove('dimmed');
+    } else {
+      hiddenCommunities.add(c.cid);
+      item.classList.add('dimmed');
+    }
+    const updates = RAW_NODES
+      .filter(n => n.community === c.cid)
+      .map(n => ({ id: n.id, hidden: !cb.checked }));
+    nodesDS.update(updates);
+    updateSelectAllState();
+  });
+  item.innerHTML = `<div class="legend-dot" style="background:${c.color}"></div>
+    <span class="legend-label">${c.label}</span>
+    <span class="legend-count">${c.count}</span>`;
+  item.prepend(cb);
+  item.onclick = (e) => {
+    if (e.target === cb) return;
+    cb.checked = !cb.checked;
+    cb.dispatchEvent(new Event('change'));
+  };
+  legendEl.appendChild(item);
+});
+enableLegendReordering(legendEl);
+enableLegendGrouping(legendEl, toggleAllCommunities);
+</script>
+<script>
+// Render hyperedges as shaded regions
+const hyperedges = [{"id": "six_connected_zones", "label": "Six Connected Zones \u0627\u0644\u0645\u0646\u0627\u0637\u0642 \u0627\u0644\u0633\u062a", "nodes": ["story_zonea", "story_zoneb", "story_zonec", "story_zoned", "story_zonee", "story_zonef"], "relation": "form", "confidence": "EXTRACTED", "confidence_score": 1.0, "source_file": "STORY.md"}];
+let showHulls = true;
+function toggleHulls(visible) {
+    showHulls = Boolean(visible);
+    if (typeof network !== 'undefined' && network && typeof network.redraw === 'function') {
+        network.redraw();
+    }
+}
+// afterDrawing passes ctx already transformed to network coordinate space.
+// Draw node positions raw — no manual pan/zoom/DPR math needed.
+
+// Andrew's monotone chain. Returns the hull in counter-clockwise order, which
+// is what the perimeter must be traced in. Collinear and duplicate points
+// collapse to the extremes, so degenerate member sets render as a segment
+// rather than a zero-area crossed path.
+function convexHull(pts) {
+    const p = pts.slice().sort((a, b) => (a.x - b.x) || (a.y - b.y));
+    if (p.length < 3) return p;
+    const cross = (o, a, b) => (a.x - o.x) * (b.y - o.y) - (a.y - o.y) * (b.x - o.x);
+    const build = seq => {
+        const out = [];
+        for (const q of seq) {
+            while (out.length >= 2 && cross(out[out.length - 2], out[out.length - 1], q) <= 0) out.pop();
+            out.push(q);
+        }
+        out.pop();
+        return out;
+    };
+    const hull = build(p).concat(build(p.slice().reverse()));
+    return hull.length >= 3 ? hull : p;
+}
+network.on('afterDrawing', function(ctx) {
+    if (!showHulls || !hyperedges.length) return;
+    const hullAlpha = Math.max(0.01, Math.min(0.12, 6 / hyperedges.length));
+    hyperedges.forEach(h => {
+        // Legend toggles only set `hidden` on nodes; getPositions() still
+        // returns them, so skip hidden members or their hull lingers.
+        const positions = h.nodes
+            .filter(nid => { const n = nodesDS.get(nid); return n && n.hidden !== true; })
+            .map(nid => network.getPositions([nid])[nid])
+            .filter(p => p !== undefined);
+        if (positions.length < 2) return;
+        ctx.save();
+        ctx.globalAlpha = hullAlpha;
+        ctx.fillStyle = '#6366f1';
+        ctx.strokeStyle = '#6366f1';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        // Centroid and expanded hull in network coordinates.
+        // The perimeter must follow hull order, not h.nodes order: tracing the
+        // raw member order self-intersects whenever the layout does not happen
+        // to place members in angular order, filling as crossed wedges.
+        const cx = positions.reduce((s, p) => s + p.x, 0) / positions.length;
+        const cy = positions.reduce((s, p) => s + p.y, 0) / positions.length;
+        const hull = convexHull(positions);
+        const expanded = hull.map(p => ({
+            x: cx + (p.x - cx) * 1.15,
+            y: cy + (p.y - cy) * 1.15
+        }));
+        ctx.moveTo(expanded[0].x, expanded[0].y);
+        expanded.slice(1).forEach(p => ctx.lineTo(p.x, p.y));
+        ctx.closePath();
+        ctx.fill();
+        ctx.globalAlpha = 0.4;
+        ctx.stroke();
+        // Label
+        ctx.globalAlpha = 0.8;
+        ctx.fillStyle = '#4f46e5';
+        ctx.font = 'bold 11px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText(h.label, cx, cy - 5);
+        ctx.restore();
+    });
+});
+</script>
+</body>
+</html>

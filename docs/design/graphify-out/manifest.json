@@ -1,0 +1,26 @@
+{
+  "STORY.md": {
+    "mtime": 1798488617.8061283,
+    "seen": 1798488640.2724516,
+    "ast_hash": "c9f8105ace8bce42073e34191a02554f",
+    "semantic_hash": "c9f8105ace8bce42073e34191a02554f"
+  },
+  "TECH.md": {
+    "mtime": 1798488617.8544962,
+    "seen": 1798488640.2724597,
+    "ast_hash": "1c0242a5676ca49446ac770648d5421c",
+    "semantic_hash": "1c0242a5676ca49446ac770648d5421c"
+  },
+  "VISION.md": {
+    "mtime": 1798488617.804069,
+    "seen": 1798488640.272463,
+    "ast_hash": "ff31a8e5d98eb96b6bea7fc23b2d23c8",
+    "semantic_hash": "ff31a8e5d98eb96b6bea7fc23b2d23c8"
+  },
+  "VISUALS.md": {
+    "mtime": 1798488617.8492174,
+    "seen": 1798488640.2724652,
+    "ast_hash": "895942836b42f2459fe698cd394aa945",
+    "semantic_hash": "895942836b42f2459fe698cd394aa945"
+  }
+}
